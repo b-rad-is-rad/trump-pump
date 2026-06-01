@@ -1,6 +1,6 @@
 # 🚀 Trump Pump 📈
 
-![Trump Pump](images/Screenshot%202026-06-01%20at%208.31.18%20AM.png)
+![Trump Pump](images/trump.png)
 
 Monitors tweets from Trump family accounts in real-time, analyzes them for positive stock sentiment using AI, and sends SMS alerts with the stock ticker and a 1-3 rating. 💰
 
