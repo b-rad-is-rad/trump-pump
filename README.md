@@ -165,12 +165,18 @@ TEST_MODE=true npm run test:local
 
 **Deployed Lambda:**
 
-Temporarily add the env var, invoke, then remove it:
+First, grab your SNS topic ARN:
+
+```bash
+SNS_ARN=$(aws sns list-topics --query 'Topics[?contains(TopicArn, `trump-pump`)].TopicArn' --output text)
+```
+
+Then toggle test mode on, invoke, and toggle it off:
 
 ```bash
 aws lambda update-function-configuration \
   --function-name trump-pump-scanner \
-  --environment "Variables={SNS_TOPIC_ARN=$(terraform -chdir=terraform output -raw sns_topic_arn),TEST_MODE=true}"
+  --environment "Variables={SNS_TOPIC_ARN=$SNS_ARN,TEST_MODE=true}"
 
 aws lambda invoke \
   --function-name trump-pump-scanner \
@@ -180,7 +186,7 @@ aws lambda invoke \
 
 aws lambda update-function-configuration \
   --function-name trump-pump-scanner \
-  --environment "Variables={SNS_TOPIC_ARN=$(terraform -chdir=terraform output -raw sns_topic_arn)}"
+  --environment "Variables={SNS_TOPIC_ARN=$SNS_ARN}"
 ```
 
 You'll receive a text with ticker `$TEST` confirming scraping, Claude analysis, and SMS delivery all work. ✅

@@ -1,6 +1,8 @@
+.DS_Store
 node_modules/
 dist/
 terraform/.terraform/
 terraform/*.tfstate*
+terraform/terraform.tfvars
 terraform/.terraform.lock.hcl
 terraform/lambda.zip

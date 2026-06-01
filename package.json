@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "esbuild src/handler.ts --bundle --platform=node --target=node20 --outfile=dist/handler.js --external:@aws-sdk/*",
+    "build": "esbuild src/handler.ts --bundle --platform=node --target=node20 --outfile=dist/handler.js --external:@aws-sdk/* --external:@roamhq/wrtc --external:werift",
     "package": "npm run build && cd dist && zip -r ../terraform/lambda.zip handler.js",
-    "test:local": "esbuild src/local-test.ts --bundle --platform=node --target=node20 --outfile=dist/local-test.js --external:@aws-sdk/* && node dist/local-test.js"
+    "test:local": "esbuild src/local-test.ts --bundle --platform=node --target=node20 --outfile=dist/local-test.js --external:@aws-sdk/* --external:@roamhq/wrtc --external:werift && node dist/local-test.js"
   },
   "dependencies": {
     "agent-twitter-client": "^0.0.18",
