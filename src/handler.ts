@@ -1,29 +1,26 @@
-import { Scraper, Tweet } from "agent-twitter-client";
 import Anthropic from "@anthropic-ai/sdk";
 import { SSMClient, GetParameterCommand, PutParameterCommand } from "@aws-sdk/client-ssm";
 import { SNSClient, PublishCommand } from "@aws-sdk/client-sns";
 
-const ACCOUNTS = [
-  "realDonaldTrump",
-  "DonaldJTrumpJr",
-  "EricTrump",
-  "IvankaTrump",
-  "TiffanyATrump",
-];
-
+const RSS_URL = "https://www.trumpstruth.org/feed";
 const SSM_PREFIX = "/trump-pump";
-const TWEETS_TO_FETCH = 10;
 
 const ssm = new SSMClient({});
 const sns = new SNSClient({});
 
-let scraper: Scraper | null = null;
 let anthropic: Anthropic | null = null;
+
+interface TruthPost {
+  id: string;
+  text: string;
+  url: string;
+  pubDate: string;
+}
 
 interface StockSentiment {
   isPositive: boolean;
   ticker: string | null;
-  rating: number; // 1-3
+  rating: number;
   reasoning: string;
 }
 
@@ -49,48 +46,42 @@ async function putSSMParam(name: string, value: string): Promise<void> {
   );
 }
 
-async function initScraper(): Promise<Scraper> {
-  if (scraper) return scraper;
+async function fetchPosts(): Promise<TruthPost[]> {
+  const response = await fetch(RSS_URL, {
+    headers: { "User-Agent": "TrumpPump/1.0" },
+  });
 
-  const [username, password, email] = await Promise.all([
-    getSSMParam(`${SSM_PREFIX}/twitter-username`, true),
-    getSSMParam(`${SSM_PREFIX}/twitter-password`, true),
-    getSSMParam(`${SSM_PREFIX}/twitter-email`, true),
-  ]);
-
-  if (!username || !password) {
-    throw new Error("Twitter credentials not found in SSM");
+  if (!response.ok) {
+    throw new Error(`RSS fetch failed: ${response.status}`);
   }
 
-  scraper = new Scraper();
-  await scraper.login(username, password, email ?? undefined);
-  return scraper;
+  const xml = await response.text();
+  const posts: TruthPost[] = [];
+
+  const items = xml.split("<item>").slice(1);
+  for (const item of items) {
+    const id = item.match(/<truth:originalId>(.*?)<\/truth:originalId>/)?.[1];
+    const titleMatch = item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/s);
+    const text = titleMatch?.[1] ?? "";
+    const url = item.match(/<truth:originalUrl>(.*?)<\/truth:originalUrl>/)?.[1] ?? "";
+    const pubDate = item.match(/<pubDate>(.*?)<\/pubDate>/)?.[1] ?? "";
+
+    if (id && text) {
+      posts.push({ id, text, url, pubDate });
+    }
+  }
+
+  return posts;
 }
 
 function initAnthropic(): Anthropic {
   if (anthropic) return anthropic;
-  // The SDK reads ANTHROPIC_API_KEY from SSM at init, passed via env var
   anthropic = new Anthropic();
   return anthropic;
 }
 
-function getTweetContent(tweet: Tweet): { text: string; label: string } {
-  if (tweet.isRetweet && tweet.retweetedStatus) {
-    const rt = tweet.retweetedStatus;
-    return {
-      text: rt.text ?? "",
-      label: `@${tweet.username} retweeted @${rt.username}: "${rt.text}"`,
-    };
-  }
-  return {
-    text: tweet.text ?? "",
-    label: `@${tweet.username}: "${tweet.text}"`,
-  };
-}
-
-async function analyzeTweet(tweet: Tweet): Promise<StockSentiment> {
+async function analyzePost(post: TruthPost): Promise<StockSentiment> {
   const client = initAnthropic();
-  const { text: tweetText, label } = getTweetContent(tweet);
 
   const response = await client.messages.create({
     model: "claude-haiku-4-5-20251001",
@@ -98,9 +89,9 @@ async function analyzeTweet(tweet: Tweet): Promise<StockSentiment> {
     messages: [
       {
         role: "user",
-        content: `Analyze this tweet for positive sentiment toward a publicly traded stock.
+        content: `Analyze this Truth Social post by Donald Trump for positive sentiment toward a publicly traded stock.
 
-${label}
+Post: "${post.text}"
 
 Respond in JSON only (no markdown, no code fences):
 {
@@ -115,7 +106,7 @@ Rating scale:
 2 = Strong positive sentiment toward a company (e.g., "Apple is doing incredible things for America")
 3 = Explicit buy signal or direct endorsement (e.g., "Everyone should go buy a Dell!")
 
-If the tweet is NOT about a publicly traded stock or is not positive toward one, set isPositive to false, ticker to null, and rating to 0.
+If the post is NOT about a publicly traded stock or is not positive toward one, set isPositive to false, ticker to null, and rating to 0.
 
 Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ).`,
       },
@@ -130,7 +121,7 @@ Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ)
   }
 }
 
-async function sendSMS(tweet: Tweet, sentiment: StockSentiment): Promise<void> {
+async function sendAlert(post: TruthPost, sentiment: StockSentiment): Promise<void> {
   const topicArn = process.env.SNS_TOPIC_ARN;
   if (!topicArn) throw new Error("SNS_TOPIC_ARN not set");
 
@@ -138,13 +129,13 @@ async function sendSMS(tweet: Tweet, sentiment: StockSentiment): Promise<void> {
   const message = [
     `STOCK ALERT [${sentiment.rating}/3] ${ratingStars}`,
     ``,
-    getTweetContent(tweet).label,
+    `Trump: "${post.text}"`,
     ``,
     `Ticker: $${sentiment.ticker}`,
     `Rating: ${sentiment.rating}/3`,
     `Reason: ${sentiment.reasoning}`,
     ``,
-    tweet.permanentUrl ?? "",
+    post.url,
   ].join("\n");
 
   await sns.send(
@@ -156,89 +147,69 @@ async function sendSMS(tweet: Tweet, sentiment: StockSentiment): Promise<void> {
   );
 }
 
-async function processAccount(s: Scraper, account: string): Promise<void> {
-  const lastSeenKey = `${SSM_PREFIX}/last-tweet-id/${account}`;
-  const lastSeenId = await getSSMParam(lastSeenKey);
-
-  const tweets: Tweet[] = [];
-  const iterator = s.getTweets(account, TWEETS_TO_FETCH);
-  for await (const tweet of iterator) {
-    tweets.push(tweet);
-  }
-
-  // Filter to only new tweets
-  const newTweets = tweets.filter((t) => {
-    if (!t.id) return false;
-    if (!lastSeenId) return true;
-    return BigInt(t.id) > BigInt(lastSeenId);
-  });
-
-  if (newTweets.length === 0) {
-    console.log(`[${account}] No new tweets`);
-    return;
-  }
-
-  // Sort oldest first so we process in chronological order
-  newTweets.sort((a, b) => {
-    return Number(BigInt(a.id!) - BigInt(b.id!));
-  });
-
-  console.log(`[${account}] Processing ${newTweets.length} new tweet(s)`);
-
-  for (const tweet of newTweets) {
-    const hasContent = tweet.text || (tweet.isRetweet && tweet.retweetedStatus?.text);
-    if (!hasContent) continue;
-
-    console.log(`[${account}] Analyzing tweet ${tweet.id}: ${tweet.text?.substring(0, 80)}...`);
-
-    const sentiment = await analyzeTweet(tweet);
-    console.log(`[${account}] Result: positive=${sentiment.isPositive}, ticker=${sentiment.ticker}, rating=${sentiment.rating}`);
-
-    const testMode = process.env.TEST_MODE === "true";
-    if (sentiment.isPositive && sentiment.ticker) {
-      await sendSMS(tweet, sentiment);
-      console.log(`[${account}] SMS sent for $${sentiment.ticker}`);
-    } else if (testMode) {
-      const testSentiment: StockSentiment = {
-        isPositive: true,
-        ticker: "TEST",
-        rating: 1,
-        reasoning: "Test mode - forced SMS to verify pipeline",
-      };
-      await sendSMS(tweet, testSentiment);
-      console.log(`[${account}] TEST MODE: SMS sent for first tweet`);
-      return;
-    }
-  }
-
-  // Update last seen ID to the highest
-  const highestId = newTweets[newTweets.length - 1].id!;
-  await putSSMParam(lastSeenKey, highestId);
-  console.log(`[${account}] Updated last seen ID to ${highestId}`);
-}
-
 export async function handler(): Promise<void> {
-  console.log("Starting tweet scan...");
+  console.log("Starting Truth Social scan...");
 
-  // Read Anthropic API key from SSM and set as env var for the SDK
   const apiKey = await getSSMParam(`${SSM_PREFIX}/anthropic-api-key`, true);
   if (apiKey) {
     process.env.ANTHROPIC_API_KEY = apiKey;
   }
 
-  const s = await initScraper();
+  const lastSeenKey = `${SSM_PREFIX}/last-post-id`;
+  const lastSeenId = await getSSMParam(lastSeenKey);
 
-  // Process all accounts in parallel
-  const results = await Promise.allSettled(
-    ACCOUNTS.map((account) => processAccount(s, account))
-  );
+  const posts = await fetchPosts();
+  if (posts.length === 0) {
+    console.log("No posts in feed.");
+    return;
+  }
 
-  for (let i = 0; i < results.length; i++) {
-    const result = results[i];
-    if (result.status === "rejected") {
-      console.error(`[${ACCOUNTS[i]}] Error: ${result.reason}`);
+  // Quick check: if the newest post is the same as last seen, nothing new
+  if (posts[0].id === lastSeenId) {
+    console.log("No new posts.");
+    return;
+  }
+
+  // Filter to only new posts
+  const newPosts = lastSeenId
+    ? posts.filter((p) => BigInt(p.id) > BigInt(lastSeenId))
+    : [posts[0]]; // First run: just process the latest post
+
+  if (newPosts.length === 0) {
+    console.log("No new posts after filtering.");
+    return;
+  }
+
+  // Process oldest first
+  newPosts.reverse();
+
+  console.log(`Processing ${newPosts.length} new post(s)...`);
+
+  for (const post of newPosts) {
+    console.log(`Analyzing post ${post.id}: ${post.text.substring(0, 80)}...`);
+
+    const sentiment = await analyzePost(post);
+    console.log(`Result: positive=${sentiment.isPositive}, ticker=${sentiment.ticker}, rating=${sentiment.rating}`);
+
+    const testMode = process.env.TEST_MODE === "true";
+    if (sentiment.isPositive && sentiment.ticker) {
+      await sendAlert(post, sentiment);
+      console.log(`Alert sent for $${sentiment.ticker}`);
+    } else if (testMode) {
+      const testSentiment: StockSentiment = {
+        isPositive: true,
+        ticker: "TEST",
+        rating: 1,
+        reasoning: "Test mode - forced alert to verify pipeline",
+      };
+      await sendAlert(post, testSentiment);
+      console.log(`TEST MODE: Alert sent for first post`);
+      break;
     }
   }
 
-  console.log("Tweet scan complete.");
+  // Update last seen to newest
+  await putSSMParam(lastSeenKey, posts[0].id);
+  console.log(`Updated last seen ID to ${posts[0].id}`);
+  console.log("Scan complete.");
 }

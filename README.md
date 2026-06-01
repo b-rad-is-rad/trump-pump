@@ -2,16 +2,16 @@
 
 ![Trump Pump](images/trump.png)
 
-Monitors tweets from Trump family accounts in real-time, analyzes them for positive stock sentiment using AI, and sends SMS alerts with the stock ticker and a 1-3 rating. 💰
+Monitors Trump's Truth Social posts in real-time, analyzes them for positive stock sentiment using AI, and sends email alerts with the stock ticker and a 1-3 rating. 💰
 
 ## 🧠 How It Works
 
 Every 60 seconds, a Lambda function:
 
-1. 🔍 Scrapes the latest tweets from Trump family accounts (@realDonaldTrump, @DonaldJTrumpJr, @EricTrump, @IvankaTrump, @TiffanyATrump)
-2. 🆕 Compares against last seen tweet IDs to find new tweets
-3. 🤖 Sends each new tweet to Claude AI for stock sentiment analysis
-4. 📱 If positive stock sentiment is detected, sends you an SMS with the ticker, tweet, and rating
+1. 🔍 Fetches Trump's latest posts from a public Truth Social RSS feed
+2. 🆕 Compares against the last seen post ID to find new posts
+3. 🤖 Sends each new post to Claude AI for stock sentiment analysis
+4. 📧 If positive stock sentiment is detected, sends you an email with the ticker, post, and rating
 
 ### 🎯 Rating Scale
 
@@ -62,11 +62,7 @@ It will prompt you for:
 - **Default region** — use `us-east-1` (or whichever you prefer)
 - **Output format** — `json`
 
-### 4. 🐦 Create a Free X (Twitter) Account
-
-Sign up at https://x.com. You just need a basic free account — no paid API tier required.
-
-### 5. 🤖 Get an Anthropic API Key
+### 4. 🤖 Get an Anthropic API Key
 
 Sign up at https://console.anthropic.com, add billing, and create an API key.
 
@@ -80,34 +76,17 @@ npm install
 
 ### 2. 🔒 Store Secrets in AWS SSM
 
-Run these commands once, replacing the placeholder values with your actual credentials:
-
 ```bash
-aws ssm put-parameter \
-  --name "/trump-pump/twitter-username" \
-  --value "YOUR_TWITTER_USERNAME" \
-  --type SecureString
-
-aws ssm put-parameter \
-  --name "/trump-pump/twitter-password" \
-  --value "YOUR_TWITTER_PASSWORD" \
-  --type SecureString
-
-aws ssm put-parameter \
-  --name "/trump-pump/twitter-email" \
-  --value "YOUR_TWITTER_EMAIL" \
-  --type SecureString
-
 aws ssm put-parameter \
   --name "/trump-pump/anthropic-api-key" \
   --value "sk-ant-YOUR_KEY_HERE" \
   --type SecureString
 ```
 
-To verify they were stored correctly:
+To verify it was stored correctly:
 
 ```bash
-aws ssm get-parameter --name "/trump-pump/twitter-username" --with-decryption --query "Parameter.Value" --output text
+aws ssm get-parameter --name "/trump-pump/anthropic-api-key" --with-decryption --query "Parameter.Value" --output text
 ```
 
 ### 3. 📝 Create Terraform Variables
@@ -116,11 +95,11 @@ aws ssm get-parameter --name "/trump-pump/twitter-username" --with-decryption --
 cp terraform/terraform.tfvars.example terraform/terraform.tfvars
 ```
 
-Edit `terraform/terraform.tfvars` with your phone number (E.164 format):
+Edit `terraform/terraform.tfvars` with your email:
 
 ```hcl
-aws_region   = "us-east-1"
-phone_number = "+15551234567"
+aws_region = "us-east-1"
+email      = "you@example.com"
 ```
 
 ### 4. 🚀 Build and Deploy
@@ -141,21 +120,23 @@ terraform apply
 
 Review the plan and type `yes` to confirm.
 
+> **Important:** You'll receive a confirmation email from AWS after deploying. You must click the confirm link or you won't receive alerts.
+
 ## 🧪 Testing
 
 ### 🖥️ Local Test (before deploying)
 
-You can run the full flow on your machine before deploying to AWS. This uses your local AWS credentials to read SSM secrets and send SMS, so make sure you've completed the SSM setup first.
+You can run the full flow on your machine before deploying to AWS. This uses your local AWS credentials to read SSM secrets and send email, so make sure you've completed the SSM setup first.
 
 ```bash
 npm run test:local
 ```
 
-This will scrape tweets, analyze them with Claude, and send SMS alerts just like the Lambda would. Logs print to your terminal so you can see exactly what's happening.
+This will fetch Truth Social posts, analyze them with Claude, and send email alerts just like the Lambda would. Logs print to your terminal so you can see exactly what's happening.
 
 ### 🧪 Test Mode
 
-Most tweets won't be about stocks, so you may not receive an SMS during a normal test. Test mode forces an SMS for the first tweet it finds (regardless of sentiment) so you can verify the full pipeline end-to-end.
+Most posts won't be about stocks, so you may not receive an email during a normal test. Test mode forces an alert for the first post it finds (regardless of sentiment) so you can verify the full pipeline end-to-end.
 
 **Locally:**
 
@@ -178,22 +159,24 @@ aws lambda update-function-configuration \
   --function-name trump-pump-scanner \
   --environment "Variables={SNS_TOPIC_ARN=$SNS_ARN,TEST_MODE=true}"
 
+aws ssm delete-parameter --name "/trump-pump/last-post-id"
+
 aws lambda invoke \
   --function-name trump-pump-scanner \
   --log-type Tail \
   --query 'LogResult' \
   --output text /dev/null | base64 --decode
 
-aws lambda update-function-configuration \
-  --function-name trump-pump-scanner \
-  --environment "Variables={SNS_TOPIC_ARN=$SNS_ARN}"
+cd terraform && terraform apply
 ```
 
-You'll receive a text with ticker `$TEST` confirming scraping, Claude analysis, and SMS delivery all work. ✅
+You'll receive an email with ticker `$TEST` confirming the full pipeline works. ✅
+
+The final `terraform apply` resets the Lambda env vars back to normal (removes TEST_MODE).
 
 ### ☁️ Remote Test (after deploying)
 
-Invoke the Lambda manually (normal mode, only sends SMS for actual stock sentiment):
+Invoke the Lambda manually (normal mode, only sends email for actual stock sentiment):
 
 ```bash
 aws lambda invoke \
@@ -233,9 +216,6 @@ terraform destroy
 Then optionally clean up SSM secrets:
 
 ```bash
-aws ssm delete-parameter --name "/trump-pump/twitter-username"
-aws ssm delete-parameter --name "/trump-pump/twitter-password"
-aws ssm delete-parameter --name "/trump-pump/twitter-email"
 aws ssm delete-parameter --name "/trump-pump/anthropic-api-key"
 ```
 
@@ -244,8 +224,9 @@ aws ssm delete-parameter --name "/trump-pump/anthropic-api-key"
 This runs at near-zero cost:
 - **Lambda** — free tier covers this easily (~43,200 invocations/month at 1/min)
 - **SSM Parameter Store** — free
-- **Claude Haiku** — fractions of a cent per tweet analyzed
-- **SNS SMS** — ~$0.0075 per text message sent
+- **Claude Haiku** — fractions of a cent per post analyzed (~$0.30/day at 19 posts/day)
+- **SNS Email** — free
 - **CloudWatch Logs** — negligible
+- **Truth Social RSS feed** — free, no API key needed
 
-Estimated monthly cost: **$0-2** depending on how many stock-related tweets are detected. 🤑
+Estimated monthly cost: **$0-1** depending on Trump's posting frequency. 🤑

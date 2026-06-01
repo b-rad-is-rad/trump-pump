@@ -19,8 +19,8 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "phone_number" {
-  description = "Phone number for SMS alerts (E.164 format, e.g. +15551234567)"
+variable "email" {
+  description = "Email address for alerts"
   type        = string
 }
 
@@ -36,10 +36,10 @@ resource "aws_sns_topic" "alerts" {
   name = "trump-pump-alerts"
 }
 
-resource "aws_sns_topic_subscription" "sms" {
+resource "aws_sns_topic_subscription" "email" {
   topic_arn = aws_sns_topic.alerts.arn
-  protocol  = "sms"
-  endpoint  = var.phone_number
+  protocol  = "email"
+  endpoint  = var.email
 }
 
 # --- IAM ---
@@ -78,10 +78,10 @@ data "aws_iam_policy_document" "lambda_permissions" {
     resources = ["arn:aws:ssm:${var.aws_region}:*:parameter/trump-pump/*"]
   }
 
-  # SSM - write last seen tweet IDs
+  # SSM - write last seen post ID
   statement {
     actions   = ["ssm:PutParameter"]
-    resources = ["arn:aws:ssm:${var.aws_region}:*:parameter/trump-pump/last-tweet-id/*"]
+    resources = ["arn:aws:ssm:${var.aws_region}:*:parameter/trump-pump/*"]
   }
 
   # KMS decrypt for SecureString params
