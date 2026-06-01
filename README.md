@@ -159,8 +159,6 @@ aws lambda update-function-configuration \
   --function-name trump-pump-scanner \
   --environment "Variables={SNS_TOPIC_ARN=$SNS_ARN,TEST_MODE=true}"
 
-aws ssm delete-parameter --name "/trump-pump/last-post-id"
-
 aws lambda invoke \
   --function-name trump-pump-scanner \
   --log-type Tail \
@@ -173,6 +171,16 @@ cd terraform && terraform apply
 You'll receive an email with ticker `$TEST` confirming the full pipeline works. ✅
 
 The final `terraform apply` resets the Lambda env vars back to normal (removes TEST_MODE).
+
+### 🧪 Test Stock Analysis
+
+Test Claude's analysis against a known stock-related Trump quote (the infamous Dell post):
+
+```bash
+npm run test:dell
+```
+
+This runs the "Go out and buy a Dell. They're great." quote through the same prompt and shows you the parsed result — no email sent.
 
 ### ☁️ Remote Test (after deploying)
 
