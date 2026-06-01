@@ -1,23 +1,25 @@
-# Trump Pump
+# 🚀 Trump Pump 📈
 
-Monitors tweets from Trump family accounts in real-time, analyzes them for positive stock sentiment using AI, and sends SMS alerts with the stock ticker and a 1-3 rating.
+![Trump Pump](images/Screenshot%202026-06-01%20at%208.31.18%20AM.png)
 
-## How It Works
+Monitors tweets from Trump family accounts in real-time, analyzes them for positive stock sentiment using AI, and sends SMS alerts with the stock ticker and a 1-3 rating. 💰
+
+## 🧠 How It Works
 
 Every 60 seconds, a Lambda function:
 
-1. Scrapes the latest tweets from Trump family accounts (@realDonaldTrump, @DonaldJTrumpJr, @EricTrump, @IvankaTrump, @TiffanyATrump)
-2. Compares against last seen tweet IDs to find new tweets
-3. Sends each new tweet to Claude AI for stock sentiment analysis
-4. If positive stock sentiment is detected, sends you an SMS with the ticker, tweet, and rating
+1. 🔍 Scrapes the latest tweets from Trump family accounts (@realDonaldTrump, @DonaldJTrumpJr, @EricTrump, @IvankaTrump, @TiffanyATrump)
+2. 🆕 Compares against last seen tweet IDs to find new tweets
+3. 🤖 Sends each new tweet to Claude AI for stock sentiment analysis
+4. 📱 If positive stock sentiment is detected, sends you an SMS with the ticker, tweet, and rating
 
-### Rating Scale
+### 🎯 Rating Scale
 
-- **1** — Mentions a company/stock in a positive light
-- **2** — Strong positive sentiment toward a company
-- **3** — Explicit buy signal or direct endorsement (e.g., "Everyone should go buy a Dell!")
+- **1** 👍 — Mentions a company/stock in a positive light
+- **2** 🔥 — Strong positive sentiment toward a company
+- **3** 🚨 — Explicit buy signal or direct endorsement (e.g., "Everyone should go buy a Dell!")
 
-## Prerequisites
+## ⚙️ Prerequisites
 
 ### 1. Install Terraform
 
@@ -43,7 +45,7 @@ Verify it's installed:
 aws --version
 ```
 
-### 3. Configure AWS Credentials
+### 3. 🔑 Configure AWS Credentials
 
 You need an AWS account. If you don't have one, sign up at https://aws.amazon.com.
 
@@ -59,15 +61,15 @@ It will prompt you for:
 - **Default region** — use `us-east-1` (or whichever you prefer)
 - **Output format** — `json`
 
-### 4. Create a Free X (Twitter) Account
+### 4. 🐦 Create a Free X (Twitter) Account
 
 Sign up at https://x.com. You just need a basic free account — no paid API tier required.
 
-### 5. Get an Anthropic API Key
+### 5. 🤖 Get an Anthropic API Key
 
 Sign up at https://console.anthropic.com, add billing, and create an API key.
 
-## Setup
+## 🛠️ Setup
 
 ### 1. Install Dependencies
 
@@ -75,7 +77,7 @@ Sign up at https://console.anthropic.com, add billing, and create an API key.
 npm install
 ```
 
-### 2. Store Secrets in AWS SSM
+### 2. 🔒 Store Secrets in AWS SSM
 
 Run these commands once, replacing the placeholder values with your actual credentials:
 
@@ -107,7 +109,7 @@ To verify they were stored correctly:
 aws ssm get-parameter --name "/trump-pump/twitter-username" --with-decryption --query "Parameter.Value" --output text
 ```
 
-### 3. Create Terraform Variables
+### 3. 📝 Create Terraform Variables
 
 ```bash
 cp terraform/terraform.tfvars.example terraform/terraform.tfvars
@@ -120,7 +122,7 @@ aws_region   = "us-east-1"
 phone_number = "+15551234567"
 ```
 
-### 4. Build and Deploy
+### 4. 🚀 Build and Deploy
 
 Build the Lambda package:
 
@@ -138,9 +140,9 @@ terraform apply
 
 Review the plan and type `yes` to confirm.
 
-## Testing
+## 🧪 Testing
 
-### Local Test (before deploying)
+### 🖥️ Local Test (before deploying)
 
 You can run the full flow on your machine before deploying to AWS. This uses your local AWS credentials to read SSM secrets and send SMS, so make sure you've completed the SSM setup first.
 
@@ -150,7 +152,7 @@ npm run test:local
 
 This will scrape tweets, analyze them with Claude, and send SMS alerts just like the Lambda would. Logs print to your terminal so you can see exactly what's happening.
 
-### Test Mode
+### 🧪 Test Mode
 
 Most tweets won't be about stocks, so you may not receive an SMS during a normal test. Test mode forces an SMS for the first tweet it finds (regardless of sentiment) so you can verify the full pipeline end-to-end.
 
@@ -180,9 +182,9 @@ aws lambda update-function-configuration \
   --environment "Variables={SNS_TOPIC_ARN=$(terraform -chdir=terraform output -raw sns_topic_arn)}"
 ```
 
-You'll receive a text with ticker `$TEST` confirming scraping, Claude analysis, and SMS delivery all work.
+You'll receive a text with ticker `$TEST` confirming scraping, Claude analysis, and SMS delivery all work. ✅
 
-### Remote Test (after deploying)
+### ☁️ Remote Test (after deploying)
 
 Invoke the Lambda manually (normal mode, only sends SMS for actual stock sentiment):
 
@@ -194,7 +196,7 @@ aws lambda invoke \
   --output text /dev/null | base64 --decode
 ```
 
-### Watch Live Logs
+### 👀 Watch Live Logs
 
 Stream CloudWatch logs in real-time to watch scheduled invocations:
 
@@ -202,7 +204,7 @@ Stream CloudWatch logs in real-time to watch scheduled invocations:
 aws logs tail /aws/lambda/trump-pump-scanner --follow
 ```
 
-## Updating
+## 🔄 Updating
 
 After making code changes:
 
@@ -212,7 +214,7 @@ cd terraform
 terraform apply
 ```
 
-## Tearing Down
+## 💣 Tearing Down
 
 To remove all resources:
 
@@ -230,7 +232,7 @@ aws ssm delete-parameter --name "/trump-pump/twitter-email"
 aws ssm delete-parameter --name "/trump-pump/anthropic-api-key"
 ```
 
-## Cost
+## 💸 Cost
 
 This runs at near-zero cost:
 - **Lambda** — free tier covers this easily (~43,200 invocations/month at 1/min)
@@ -239,4 +241,4 @@ This runs at near-zero cost:
 - **SNS SMS** — ~$0.0075 per text message sent
 - **CloudWatch Logs** — negligible
 
-Estimated monthly cost: **$0-2** depending on how many stock-related tweets are detected.
+Estimated monthly cost: **$0-2** depending on how many stock-related tweets are detected. 🤑
