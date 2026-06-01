@@ -113,7 +113,9 @@ Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ)
     ],
   });
 
-  const text = response.content[0].type === "text" ? response.content[0].text : "";
+  let text = response.content[0].type === "text" ? response.content[0].text : "";
+  // Strip markdown code fences if present
+  text = text.replace(/```json\s*/g, "").replace(/```\s*/g, "").trim();
   try {
     return JSON.parse(text);
   } catch {
@@ -164,6 +166,23 @@ export async function handler(): Promise<void> {
     return;
   }
 
+  const testMode = process.env.TEST_MODE === "true";
+
+  // In test mode, just grab the latest post and send a test alert
+  if (testMode) {
+    const post = posts[0];
+    console.log(`TEST MODE: Sending test alert for post ${post.id}: ${post.text.substring(0, 80)}...`);
+    const testSentiment: StockSentiment = {
+      isPositive: true,
+      ticker: "TEST",
+      rating: 1,
+      reasoning: "Test mode - forced alert to verify pipeline",
+    };
+    await sendAlert(post, testSentiment);
+    console.log("TEST MODE: Alert sent.");
+    return;
+  }
+
   // Quick check: if the newest post is the same as last seen, nothing new
   if (posts[0].id === lastSeenId) {
     console.log("No new posts.");
@@ -191,20 +210,9 @@ export async function handler(): Promise<void> {
     const sentiment = await analyzePost(post);
     console.log(`Result: positive=${sentiment.isPositive}, ticker=${sentiment.ticker}, rating=${sentiment.rating}`);
 
-    const testMode = process.env.TEST_MODE === "true";
     if (sentiment.isPositive && sentiment.ticker) {
       await sendAlert(post, sentiment);
       console.log(`Alert sent for $${sentiment.ticker}`);
-    } else if (testMode) {
-      const testSentiment: StockSentiment = {
-        isPositive: true,
-        ticker: "TEST",
-        rating: 1,
-        reasoning: "Test mode - forced alert to verify pipeline",
-      };
-      await sendAlert(post, testSentiment);
-      console.log(`TEST MODE: Alert sent for first post`);
-      break;
     }
   }
 
