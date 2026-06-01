@@ -24,7 +24,8 @@ Every 60 seconds, a Lambda function:
 ### 1. Install Terraform
 
 ```bash
-brew install terraform
+brew tap hashicorp/tap
+brew install hashicorp/tap/terraform
 ```
 
 Verify it's installed:
