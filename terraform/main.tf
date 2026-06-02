@@ -19,27 +19,10 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "email" {
-  description = "Email address for alerts"
-  type        = string
-}
-
 variable "schedule_rate" {
   description = "How often to check for new tweets"
   type        = string
   default     = "rate(1 minute)"
-}
-
-# --- SNS ---
-
-resource "aws_sns_topic" "alerts" {
-  name = "trump-pump-alerts"
-}
-
-resource "aws_sns_topic_subscription" "email" {
-  topic_arn = aws_sns_topic.alerts.arn
-  protocol  = "email"
-  endpoint  = var.email
 }
 
 # --- IAM ---
@@ -64,12 +47,6 @@ data "aws_iam_policy_document" "lambda_permissions" {
   statement {
     actions   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
     resources = ["arn:aws:logs:*:*:*"]
-  }
-
-  # SNS publish
-  statement {
-    actions   = ["sns:Publish"]
-    resources = [aws_sns_topic.alerts.arn]
   }
 
   # SSM - read secrets
@@ -110,11 +87,6 @@ resource "aws_lambda_function" "scanner" {
   filename         = "${path.module}/lambda.zip"
   source_code_hash = filebase64sha256("${path.module}/lambda.zip")
 
-  environment {
-    variables = {
-      SNS_TOPIC_ARN = aws_sns_topic.alerts.arn
-    }
-  }
 }
 
 resource "aws_cloudwatch_log_group" "lambda" {
@@ -148,8 +120,4 @@ resource "aws_lambda_permission" "eventbridge" {
 
 output "lambda_function_name" {
   value = aws_lambda_function.scanner.function_name
-}
-
-output "sns_topic_arn" {
-  value = aws_sns_topic.alerts.arn
 }

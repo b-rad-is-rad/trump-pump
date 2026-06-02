@@ -1,12 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { SSMClient, GetParameterCommand, PutParameterCommand } from "@aws-sdk/client-ssm";
-import { SNSClient, PublishCommand } from "@aws-sdk/client-sns";
 
 const RSS_URL = "https://www.trumpstruth.org/feed";
 const SSM_PREFIX = "/trump-pump";
 
 const ssm = new SSMClient({});
-const sns = new SNSClient({});
 
 let anthropic: Anthropic | null = null;
 
@@ -22,6 +20,7 @@ interface StockSentiment {
   ticker: string | null;
   rating: number;
   reasoning: string;
+  quote: string;
 }
 
 async function getSSMParam(name: string, decrypt = false): Promise<string | null> {
@@ -98,7 +97,8 @@ Respond in JSON only (no markdown, no code fences):
   "isPositive": boolean,
   "ticker": "SYMBOL" or null,
   "rating": 1-3,
-  "reasoning": "brief explanation"
+  "reasoning": "brief explanation",
+  "quote": "the key phrase from the post showing positive sentiment"
 }
 
 Rating scale:
@@ -119,34 +119,40 @@ Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ)
   try {
     return JSON.parse(text);
   } catch {
-    return { isPositive: false, ticker: null, rating: 0, reasoning: "Failed to parse AI response" };
+    return { isPositive: false, ticker: null, rating: 0, reasoning: "Failed to parse AI response", quote: "" };
   }
 }
 
 async function sendAlert(post: TruthPost, sentiment: StockSentiment): Promise<void> {
-  const topicArn = process.env.SNS_TOPIC_ARN;
-  if (!topicArn) throw new Error("SNS_TOPIC_ARN not set");
+  const userKey = await getSSMParam(`${SSM_PREFIX}/pushover-user-key`, true);
+  const apiToken = await getSSMParam(`${SSM_PREFIX}/pushover-api-token`, true);
+  if (!userKey || !apiToken) throw new Error("Pushover credentials not found in SSM");
 
   const ratingStars = "!".repeat(sentiment.rating);
   const message = [
-    `STOCK ALERT [${sentiment.rating}/3] ${ratingStars}`,
+    `"${sentiment.quote}"`,
     ``,
-    `Trump: "${post.text}"`,
-    ``,
-    `Ticker: $${sentiment.ticker}`,
-    `Rating: ${sentiment.rating}/3`,
     `Reason: ${sentiment.reasoning}`,
-    ``,
-    post.url,
   ].join("\n");
 
-  await sns.send(
-    new PublishCommand({
-      TopicArn: topicArn,
-      Message: message,
-      Subject: `Trump Pump: $${sentiment.ticker} [${sentiment.rating}/3]`,
-    })
-  );
+  const response = await fetch("https://api.pushover.net/1/messages.json", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      token: apiToken,
+      user: userKey,
+      title: `$${sentiment.ticker} [${sentiment.rating}/3] ${ratingStars}`,
+      message,
+      url: post.url,
+      url_title: "View Post",
+      priority: sentiment.rating >= 3 ? 1 : 0,
+      sound: "persistent"
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Pushover API error: ${response.status} ${await response.text()}`);
+  }
 }
 
 export async function handler(): Promise<void> {
@@ -177,6 +183,7 @@ export async function handler(): Promise<void> {
       ticker: "TEST",
       rating: 1,
       reasoning: "Test mode - forced alert to verify pipeline",
+      quote: "This is a test alert",
     };
     await sendAlert(post, testSentiment);
     console.log("TEST MODE: Alert sent.");
