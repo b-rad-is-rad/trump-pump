@@ -2,7 +2,7 @@
 
 ![Trump Pump](images/trump.png)
 
-Monitors Trump's Truth Social posts in real-time, analyzes them for positive stock sentiment using AI, and sends email alerts with the stock ticker and a 1-3 rating. 💰
+Monitors Trump's Truth Social posts in real-time, analyzes them for positive stock sentiment using AI, and sends push notifications with the stock ticker and a 1-3 rating. 💰
 
 ## 🧠 How It Works
 
@@ -11,7 +11,7 @@ Every 60 seconds, a Lambda function:
 1. 🔍 Fetches Trump's latest posts from a public Truth Social RSS feed
 2. 🆕 Compares against the last seen post ID to find new posts
 3. 🤖 Sends each new post to Claude AI for stock sentiment analysis
-4. 📧 If positive stock sentiment is detected, sends you an email with the ticker, post, and rating
+4. 📱 If positive stock sentiment is detected, sends you a Pushover notification with the ticker, key quote, and rating
 
 ### 🎯 Rating Scale
 
@@ -66,6 +66,10 @@ It will prompt you for:
 
 Sign up at https://console.anthropic.com, add billing, and create an API key.
 
+### 5. 📱 Get a Pushover Account
+
+Sign up at https://pushover.net ($5 one-time purchase for the mobile app). Create an application to get your API token.
+
 ## 🛠️ Setup
 
 ### 1. Install Dependencies
@@ -81,12 +85,16 @@ aws ssm put-parameter \
   --name "/trump-pump/anthropic-api-key" \
   --value "sk-ant-YOUR_KEY_HERE" \
   --type SecureString
-```
 
-To verify it was stored correctly:
+aws ssm put-parameter \
+  --name "/trump-pump/pushover-user-key" \
+  --value "YOUR_USER_KEY" \
+  --type SecureString
 
-```bash
-aws ssm get-parameter --name "/trump-pump/anthropic-api-key" --with-decryption --query "Parameter.Value" --output text
+aws ssm put-parameter \
+  --name "/trump-pump/pushover-api-token" \
+  --value "YOUR_API_TOKEN" \
+  --type SecureString
 ```
 
 ### 3. 📝 Create Terraform Variables
@@ -95,11 +103,10 @@ aws ssm get-parameter --name "/trump-pump/anthropic-api-key" --with-decryption -
 cp terraform/terraform.tfvars.example terraform/terraform.tfvars
 ```
 
-Edit `terraform/terraform.tfvars` with your email:
+Edit `terraform/terraform.tfvars`:
 
 ```hcl
 aws_region = "us-east-1"
-email      = "you@example.com"
 ```
 
 ### 4. 🚀 Build and Deploy
@@ -120,23 +127,21 @@ terraform apply
 
 Review the plan and type `yes` to confirm.
 
-> **Important:** You'll receive a confirmation email from AWS after deploying. You must click the confirm link or you won't receive alerts.
-
 ## 🧪 Testing
 
 ### 🖥️ Local Test (before deploying)
 
-You can run the full flow on your machine before deploying to AWS. This uses your local AWS credentials to read SSM secrets and send email, so make sure you've completed the SSM setup first.
+You can run the full flow on your machine before deploying to AWS. This uses your local AWS credentials to read SSM secrets, so make sure you've completed the SSM setup first.
 
 ```bash
 npm run test:local
 ```
 
-This will fetch Truth Social posts, analyze them with Claude, and send email alerts just like the Lambda would. Logs print to your terminal so you can see exactly what's happening.
+This will fetch Truth Social posts, analyze them with Claude, and send push notifications just like the Lambda would. Logs print to your terminal so you can see exactly what's happening.
 
 ### 🧪 Test Mode
 
-Most posts won't be about stocks, so you may not receive an email during a normal test. Test mode forces an alert for the first post it finds (regardless of sentiment) so you can verify the full pipeline end-to-end.
+Most posts won't be about stocks, so you may not receive a notification during a normal test. Test mode forces an alert for the first post it finds (regardless of sentiment) so you can verify the full pipeline end-to-end.
 
 **Locally:**
 
@@ -146,31 +151,22 @@ TEST_MODE=true npm run test:local
 
 **Deployed Lambda:**
 
-First, grab your SNS topic ARN:
-
-```bash
-SNS_ARN=$(aws sns list-topics --query 'Topics[?contains(TopicArn, `trump-pump`)].TopicArn' --output text)
-```
-
-Then toggle test mode on, invoke, and toggle it off:
-
 ```bash
 aws lambda update-function-configuration \
   --function-name trump-pump-scanner \
-  --environment "Variables={SNS_TOPIC_ARN=$SNS_ARN,TEST_MODE=true}"
-
+  --environment '{"Variables":{"TEST_MODE":"true"}}' && \
+sleep 2 && \
 aws lambda invoke \
   --function-name trump-pump-scanner \
   --log-type Tail \
   --query 'LogResult' \
-  --output text /dev/null | base64 --decode
-
-cd terraform && terraform apply
+  --output text /dev/null | base64 --decode && \
+aws lambda update-function-configuration \
+  --function-name trump-pump-scanner \
+  --environment '{"Variables":{}}'
 ```
 
-You'll receive an email with ticker `$TEST` confirming the full pipeline works. ✅
-
-The final `terraform apply` resets the Lambda env vars back to normal (removes TEST_MODE).
+You'll receive a push notification with ticker `$TEST` confirming the full pipeline works. ✅
 
 ### 🧪 Test Stock Analysis
 
@@ -180,11 +176,11 @@ Test Claude's analysis against a known stock-related Trump quote (the infamous D
 npm run test:dell
 ```
 
-This runs the "Go out and buy a Dell. They're great." quote through the same prompt and shows you the parsed result — no email sent.
+This runs the "Go out and buy a Dell. They're great." quote through the same prompt and shows you the parsed result — no notification sent.
 
 ### ☁️ Remote Test (after deploying)
 
-Invoke the Lambda manually (normal mode, only sends email for actual stock sentiment):
+Invoke the Lambda manually (normal mode, only sends notification for actual stock sentiment):
 
 ```bash
 aws lambda invoke \
@@ -225,6 +221,8 @@ Then optionally clean up SSM secrets:
 
 ```bash
 aws ssm delete-parameter --name "/trump-pump/anthropic-api-key"
+aws ssm delete-parameter --name "/trump-pump/pushover-user-key"
+aws ssm delete-parameter --name "/trump-pump/pushover-api-token"
 ```
 
 ## 💸 Cost
@@ -233,7 +231,7 @@ This runs at near-zero cost:
 - **Lambda** — free tier covers this easily (~43,200 invocations/month at 1/min)
 - **SSM Parameter Store** — free
 - **Claude Haiku** — fractions of a cent per post analyzed (~$0.30/day at 19 posts/day)
-- **SNS Email** — free
+- **Pushover** — $5 one-time, free API
 - **CloudWatch Logs** — negligible
 - **Truth Social RSS feed** — free, no API key needed
 
