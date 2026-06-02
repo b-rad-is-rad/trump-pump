@@ -123,16 +123,33 @@ Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ)
   }
 }
 
+async function fetchStockPrice(ticker: string): Promise<string | null> {
+  try {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=1d&interval=1d`;
+    const response = await fetch(url, {
+      headers: { "User-Agent": "TrumpPump/1.0" },
+    });
+    if (!response.ok) return null;
+    const data = await response.json() as any;
+    const price = data?.chart?.result?.[0]?.meta?.regularMarketPrice;
+    return price != null ? `$${Number(price).toFixed(2)}` : null;
+  } catch {
+    return null;
+  }
+}
+
 async function sendAlert(post: TruthPost, sentiment: StockSentiment): Promise<void> {
   const userKey = await getSSMParam(`${SSM_PREFIX}/pushover-user-key`, true);
   const apiToken = await getSSMParam(`${SSM_PREFIX}/pushover-api-token`, true);
   if (!userKey || !apiToken) throw new Error("Pushover credentials not found in SSM");
 
   const ratingStars = "!".repeat(sentiment.rating);
+  const price = sentiment.ticker ? await fetchStockPrice(sentiment.ticker) : null;
   const message = [
     `"${sentiment.quote}"`,
     ``,
     `Reason: ${sentiment.reasoning}`,
+    ...(price ? [`Current price: ${price}`] : []),
   ].join("\n");
 
   const response = await fetch("https://api.pushover.net/1/messages.json", {
@@ -153,6 +170,51 @@ async function sendAlert(post: TruthPost, sentiment: StockSentiment): Promise<vo
   if (!response.ok) {
     throw new Error(`Pushover API error: ${response.status} ${await response.text()}`);
   }
+}
+
+async function sendOwnerNotification(title: string, message: string): Promise<void> {
+  const ownerKey = await getSSMParam(`${SSM_PREFIX}/pushover-owner-key`, true);
+  const apiToken = await getSSMParam(`${SSM_PREFIX}/pushover-api-token`, true);
+  if (!ownerKey || !apiToken) {
+    console.log("Owner key not configured, skipping owner notification.");
+    return;
+  }
+
+  const response = await fetch("https://api.pushover.net/1/messages.json", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      token: apiToken,
+      user: ownerKey,
+      title,
+      message,
+      priority: -1,
+      sound: "none",
+    }),
+  });
+
+  if (!response.ok) {
+    console.error(`Owner notification failed: ${response.status} ${await response.text()}`);
+  }
+}
+
+async function checkHeartbeat(postsScanned: number, alertsSent: number): Promise<void> {
+  const intervalHours = parseInt(process.env.HEARTBEAT_INTERVAL_HOURS || "24", 10);
+  const heartbeatKey = `${SSM_PREFIX}/last-heartbeat`;
+  const lastHeartbeat = await getSSMParam(heartbeatKey);
+  const now = new Date();
+
+  if (lastHeartbeat) {
+    const elapsed = now.getTime() - new Date(lastHeartbeat).getTime();
+    if (elapsed < intervalHours * 60 * 60 * 1000) return;
+  }
+
+  await sendOwnerNotification(
+    "Trump Pump - Heartbeat",
+    `Scanner is healthy.\nPosts scanned this run: ${postsScanned}\nAlerts sent this run: ${alertsSent}\nTime: ${now.toUTCString()}`
+  );
+  await putSSMParam(heartbeatKey, now.toISOString());
+  console.log("Heartbeat sent.");
 }
 
 export async function handler(): Promise<void> {
@@ -193,6 +255,7 @@ export async function handler(): Promise<void> {
   // Quick check: if the newest post is the same as last seen, nothing new
   if (posts[0].id === lastSeenId) {
     console.log("No new posts.");
+    await checkHeartbeat(0, 0);
     return;
   }
 
@@ -203,6 +266,7 @@ export async function handler(): Promise<void> {
 
   if (newPosts.length === 0) {
     console.log("No new posts after filtering.");
+    await checkHeartbeat(0, 0);
     return;
   }
 
@@ -211,6 +275,7 @@ export async function handler(): Promise<void> {
 
   console.log(`Processing ${newPosts.length} new post(s)...`);
 
+  let alertsSent = 0;
   for (const post of newPosts) {
     console.log(`Analyzing post ${post.id}: ${post.text.substring(0, 80)}...`);
 
@@ -220,11 +285,14 @@ export async function handler(): Promise<void> {
     if (sentiment.isPositive && sentiment.ticker) {
       await sendAlert(post, sentiment);
       console.log(`Alert sent for $${sentiment.ticker}`);
+      alertsSent++;
     }
   }
 
   // Update last seen to newest
   await putSSMParam(lastSeenKey, posts[0].id);
   console.log(`Updated last seen ID to ${posts[0].id}`);
+
+  await checkHeartbeat(newPosts.length, alertsSent);
   console.log("Scan complete.");
 }

@@ -11,7 +11,9 @@ Every 60 seconds, a Lambda function:
 1. 🔍 Fetches Trump's latest posts from a public Truth Social RSS feed
 2. 🆕 Compares against the last seen post ID to find new posts
 3. 🤖 Sends each new post to Claude AI for stock sentiment analysis
-4. 📱 If positive stock sentiment is detected, sends you a Pushover notification with the ticker, key quote, and rating
+4. 💵 Fetches the current stock price from Yahoo Finance
+5. 📱 If positive stock sentiment is detected, sends a Pushover notification with the ticker, price, key quote, and rating
+6. 💓 Sends a daily heartbeat notification to the owner to confirm the scanner is healthy
 
 ### 🎯 Rating Scale
 
@@ -88,7 +90,12 @@ aws ssm put-parameter \
 
 aws ssm put-parameter \
   --name "/trump-pump/pushover-user-key" \
-  --value "YOUR_USER_KEY" \
+  --value "YOUR_USER_OR_GROUP_KEY" \
+  --type SecureString
+
+aws ssm put-parameter \
+  --name "/trump-pump/pushover-owner-key" \
+  --value "YOUR_PERSONAL_USER_KEY" \
   --type SecureString
 
 aws ssm put-parameter \
@@ -222,6 +229,7 @@ Then optionally clean up SSM secrets:
 ```bash
 aws ssm delete-parameter --name "/trump-pump/anthropic-api-key"
 aws ssm delete-parameter --name "/trump-pump/pushover-user-key"
+aws ssm delete-parameter --name "/trump-pump/pushover-owner-key"
 aws ssm delete-parameter --name "/trump-pump/pushover-api-token"
 ```
 
