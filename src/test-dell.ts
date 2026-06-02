@@ -31,7 +31,8 @@ Respond in JSON only (no markdown, no code fences):
   "isPositive": boolean,
   "ticker": "SYMBOL" or null,
   "rating": 1-3,
-  "reasoning": "brief explanation"
+  "reasoning": "brief explanation",
+  "quote": "the key phrase from the post showing positive sentiment"
 }
 
 Rating scale:
