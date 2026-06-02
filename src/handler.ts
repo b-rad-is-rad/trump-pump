@@ -139,9 +139,9 @@ async function fetchStockPrice(ticker: string): Promise<string | null> {
 }
 
 async function sendAlert(post: TruthPost, sentiment: StockSentiment): Promise<void> {
-  const userKey = await getSSMParam(`${SSM_PREFIX}/pushover-user-key`, true);
+  const groupKey = await getSSMParam(`${SSM_PREFIX}/pushover-group-key`, true);
   const apiToken = await getSSMParam(`${SSM_PREFIX}/pushover-api-token`, true);
-  if (!userKey || !apiToken) throw new Error("Pushover credentials not found in SSM");
+  if (!groupKey || !apiToken) throw new Error("Pushover credentials not found in SSM");
 
   const ratingStars = "!".repeat(sentiment.rating);
   const price = sentiment.ticker ? await fetchStockPrice(sentiment.ticker) : null;
@@ -157,7 +157,7 @@ async function sendAlert(post: TruthPost, sentiment: StockSentiment): Promise<vo
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       token: apiToken,
-      user: userKey,
+      user: groupKey,
       title: `$${sentiment.ticker} [${sentiment.rating}/3] ${ratingStars}`,
       message,
       url: post.url,

@@ -89,7 +89,7 @@ aws ssm put-parameter \
   --type SecureString
 
 aws ssm put-parameter \
-  --name "/trump-pump/pushover-user-key" \
+  --name "/trump-pump/pushover-group-key" \
   --value "YOUR_USER_OR_GROUP_KEY" \
   --type SecureString
 
@@ -228,7 +228,7 @@ Then optionally clean up SSM secrets:
 
 ```bash
 aws ssm delete-parameter --name "/trump-pump/anthropic-api-key"
-aws ssm delete-parameter --name "/trump-pump/pushover-user-key"
+aws ssm delete-parameter --name "/trump-pump/pushover-group-key"
 aws ssm delete-parameter --name "/trump-pump/pushover-owner-key"
 aws ssm delete-parameter --name "/trump-pump/pushover-api-token"
 ```
