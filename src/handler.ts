@@ -242,9 +242,9 @@ export async function handler(): Promise<void> {
     console.log(`TEST MODE: Sending test alert for post ${post.id}: ${post.text.substring(0, 80)}...`);
     const testSentiment: StockSentiment = {
       isPositive: true,
-      ticker: "TEST",
+      ticker: "AAPL",
       rating: 1,
-      reasoning: "Test mode - forced alert to verify pipeline",
+      reasoning: "Test mode - E2E testing. Test stock price is always for $AAPL. Test URL is always Trump's latest unhinged tweet.",
       quote: "This is a test alert",
     };
     await sendAlert(post, testSentiment);
