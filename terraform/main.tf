@@ -80,7 +80,7 @@ resource "aws_lambda_function" "scanner" {
   function_name = "trump-pump-scanner"
   role          = aws_iam_role.lambda.arn
   handler       = "handler.handler"
-  runtime       = "nodejs20.x"
+  runtime       = "nodejs22.x"
   timeout       = 120
   memory_size   = 256
 

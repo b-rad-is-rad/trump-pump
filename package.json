@@ -3,11 +3,11 @@
   "version": "2.0.0",
   "private": true,
   "scripts": {
-    "build": "esbuild src/handler.ts --bundle --platform=node --target=node20 --outfile=dist/handler.js --external:@aws-sdk/*",
+    "build": "esbuild src/handler.ts --bundle --platform=node --target=node22 --outfile=dist/handler.js --external:@aws-sdk/*",
     "package": "npm run build && cd dist && zip -r ../terraform/lambda.zip handler.js",
-    "test:local": "esbuild src/local-test.ts --bundle --platform=node --target=node20 --outfile=dist/local-test.js --external:@aws-sdk/* && node dist/local-test.js",
-    "test:dell": "esbuild src/test-dell.ts --bundle --platform=node --target=node20 --outfile=dist/test-dell.js --external:@aws-sdk/* && node dist/test-dell.js",
-    "test:no-stock": "esbuild src/test-no-stock.ts --bundle --platform=node --target=node20 --outfile=dist/test-no-stock.js --external:@aws-sdk/* && node dist/test-no-stock.js"
+    "test:local": "esbuild src/local-test.ts --bundle --platform=node --target=node22 --outfile=dist/local-test.js --external:@aws-sdk/* && node dist/local-test.js",
+    "test:dell": "esbuild src/test-dell.ts --bundle --platform=node --target=node22 --outfile=dist/test-dell.js --external:@aws-sdk/* && node dist/test-dell.js",
+    "test:no-stock": "esbuild src/test-no-stock.ts --bundle --platform=node --target=node22 --outfile=dist/test-no-stock.js --external:@aws-sdk/* && node dist/test-no-stock.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.0",
-    "@types/node": "^20.0.0",
+    "@types/node": "^22.0.0",
     "esbuild": "^0.24.0",
     "typescript": "^5.5.0"
   }
