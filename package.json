@@ -1,17 +1,25 @@
 {
   "name": "trump-pump",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "scripts": {
-    "build": "esbuild src/handler.ts --bundle --platform=node --target=node22 --outfile=dist/handler.js --external:@aws-sdk/*",
-    "package": "npm run build && cd dist && zip -r ../terraform/lambda.zip handler.js",
-    "test:local": "esbuild src/local-test.ts --bundle --platform=node --target=node22 --outfile=dist/local-test.js --external:@aws-sdk/* && node dist/local-test.js",
-    "test:dell": "esbuild src/test-dell.ts --bundle --platform=node --target=node22 --outfile=dist/test-dell.js --external:@aws-sdk/* && node dist/test-dell.js",
-    "test:no-stock": "esbuild src/test-no-stock.ts --bundle --platform=node --target=node22 --outfile=dist/test-no-stock.js --external:@aws-sdk/* && node dist/test-no-stock.js"
+    "build:scanner": "esbuild lambdas/scanner/src/handler.ts --bundle --platform=node --target=node22 --outfile=dist/scanner/handler.js --external:@aws-sdk/*",
+    "build:filing-processor": "esbuild lambdas/filing-processor/src/handler.ts --bundle --platform=node --target=node22 --outfile=dist/filing-processor/handler.js --external:@aws-sdk/*",
+    "build": "npm run build:scanner && npm run build:filing-processor",
+    "package:scanner": "npm run build:scanner && cd dist/scanner && zip -r ../../terraform/scanner.zip handler.js",
+    "package:filing-processor": "npm run build:filing-processor && cd dist/filing-processor && zip -r ../../terraform/filing-processor.zip handler.js",
+    "package": "npm run package:scanner && npm run package:filing-processor",
+    "test:local": "esbuild lambdas/scanner/src/local-test.ts --bundle --platform=node --target=node22 --outfile=dist/scanner/local-test.js --external:@aws-sdk/* && node dist/scanner/local-test.js",
+    "test:dell": "esbuild lambdas/scanner/src/test-dell.ts --bundle --platform=node --target=node22 --outfile=dist/scanner/test-dell.js --external:@aws-sdk/* && node dist/scanner/test-dell.js",
+    "test:no-stock": "esbuild lambdas/scanner/src/test-no-stock.ts --bundle --platform=node --target=node22 --outfile=dist/scanner/test-no-stock.js --external:@aws-sdk/* && node dist/scanner/test-no-stock.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
-    "@aws-sdk/client-ssm": "^3.1058.0"
+    "@aws-sdk/client-dynamodb": "^3.1058.0",
+    "@aws-sdk/client-s3": "^3.1058.0",
+    "@aws-sdk/client-ssm": "^3.1058.0",
+    "@aws-sdk/lib-dynamodb": "^3.1058.0",
+    "pdf-parse": "^1.1.1"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.0",
