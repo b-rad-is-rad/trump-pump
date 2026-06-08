@@ -1,6 +1,6 @@
 # 📄 Filing Processor 🏛️
 
-![Trump Pump](../../images/trump.png)
+![Trump Pump](../../images/trump_smol.png)
 
 Processes OGE Form 278-T financial disclosure PDFs to extract Trump's stock trades >= $500K, enriches them with historical prices, and stores structured data in DynamoDB. 🤑
 

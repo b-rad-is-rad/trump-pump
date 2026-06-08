@@ -1,6 +1,6 @@
 # 🚀💰 Trump Pump 💰🚀
 
-![Trump Pump](images/trump.png)
+![Trump Pump](images/trump_big_brain.png)
 
 A multi-signal trading intelligence system that monitors Trump's financial activity and public statements to detect stock-moving events. 📈🔥
 
