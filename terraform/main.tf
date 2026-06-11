@@ -114,6 +114,12 @@ data "aws_iam_policy_document" "filing_processor_permissions" {
     resources = ["${aws_s3_bucket.filings.arn}/*"]
   }
 
+  # S3 - list bucket for bulk processing
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.filings.arn]
+  }
+
   # DynamoDB - write events
   statement {
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]

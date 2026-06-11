@@ -1,4 +1,4 @@
-import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 // Import from lib directly to skip index.js which tries to load a test PDF
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
 import { getSSMParam } from "../../shared/ssm";
@@ -23,8 +23,47 @@ interface FilingTrade {
 
 interface LambdaEvent {
   bucket: string;
-  key: string;
-  file_date: string; // date the 278-T was filed, e.g. "2026-05-08"
+  key?: string;      // omit to process all PDFs in the bucket
+  file_date?: string; // optional override; parsed from key if omitted
+}
+
+function parseDateFromKey(key: string): string {
+  // "trump-278t-2026-05-08.pdf" -> 2026-05-08
+  const isoMatch = key.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+
+  // "Donald J. Trump 11.14.2025 278-T.pdf" or "Donald-J-Trump-4.20.2026-278T.pdf"
+  // or "Trump, Donald J.-05.08.2026-278T.pdf"
+  const usMatch = key.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if (usMatch) {
+    const month = usMatch[1].padStart(2, "0");
+    const day = usMatch[2].padStart(2, "0");
+    return `${usMatch[3]}-${month}-${day}`;
+  }
+
+  throw new Error(`Could not parse date from key: ${key}`);
+}
+
+async function listPdfs(bucket: string): Promise<string[]> {
+  const keys: string[] = [];
+  let continuationToken: string | undefined;
+
+  do {
+    const result = await s3.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        ContinuationToken: continuationToken,
+      })
+    );
+    for (const obj of result.Contents ?? []) {
+      if (obj.Key?.endsWith(".pdf")) {
+        keys.push(obj.Key);
+      }
+    }
+    continuationToken = result.NextContinuationToken;
+  } while (continuationToken);
+
+  return keys;
 }
 
 async function downloadPdf(bucket: string, key: string): Promise<Buffer> {
@@ -207,23 +246,17 @@ async function writeEvents(trades: FilingTrade[]): Promise<void> {
   }
 }
 
-export async function handler(event: LambdaEvent): Promise<{ trades: FilingTrade[]; count: number }> {
-  console.log(`Processing filing: s3://${event.bucket}/${event.key} (filed: ${event.file_date})`);
-
-  // Load API key from SSM
-  const apiKey = await getSSMParam(`${SSM_PREFIX}/anthropic-api-key`, true);
-  if (apiKey) {
-    process.env.ANTHROPIC_API_KEY = apiKey;
-  }
+async function processSingleFiling(bucket: string, key: string, fileDate: string): Promise<FilingTrade[]> {
+  console.log(`Processing filing: s3://${bucket}/${key} (filed: ${fileDate})`);
 
   // Step 1: Download PDF from S3
   console.log("Downloading PDF from S3...");
-  const pdfBuffer = await downloadPdf(event.bucket, event.key);
+  const pdfBuffer = await downloadPdf(bucket, key);
   console.log(`Downloaded ${(pdfBuffer.length / 1024 / 1024).toFixed(1)}MB PDF`);
 
   // Step 2: Extract text from PDF, then extract trades via Claude Opus
   console.log("Extracting trades via text extraction + Claude Opus...");
-  const trades = await extractTrades(pdfBuffer, event.file_date);
+  const trades = await extractTrades(pdfBuffer, fileDate);
 
   // Step 3: Enrich with historical prices
   console.log("Fetching historical prices...");
@@ -233,6 +266,40 @@ export async function handler(event: LambdaEvent): Promise<{ trades: FilingTrade
   console.log("Writing events to DynamoDB...");
   await writeEvents(enrichedTrades);
 
-  console.log(`Done. Processed ${enrichedTrades.length} trades from filing.`);
-  return { trades: enrichedTrades, count: enrichedTrades.length };
+  console.log(`Done. Processed ${enrichedTrades.length} trades from ${key}.`);
+  return enrichedTrades;
+}
+
+export async function handler(event: LambdaEvent): Promise<{ trades: FilingTrade[]; count: number }> {
+  // Load API key from SSM
+  const apiKey = await getSSMParam(`${SSM_PREFIX}/anthropic-api-key`, true);
+  if (apiKey) {
+    process.env.ANTHROPIC_API_KEY = apiKey;
+  }
+
+  // Single file mode
+  if (event.key) {
+    const fileDate = event.file_date || parseDateFromKey(event.key);
+    const trades = await processSingleFiling(event.bucket, event.key, fileDate);
+    return { trades, count: trades.length };
+  }
+
+  // Bulk mode: process all PDFs in the bucket
+  console.log(`Bulk mode: listing all PDFs in s3://${event.bucket}/`);
+  const keys = await listPdfs(event.bucket);
+  console.log(`Found ${keys.length} PDFs to process.`);
+
+  const allTrades: FilingTrade[] = [];
+  for (const key of keys) {
+    try {
+      const fileDate = parseDateFromKey(key);
+      const trades = await processSingleFiling(event.bucket, key, fileDate);
+      allTrades.push(...trades);
+    } catch (err) {
+      console.error(`Failed to process ${key}:`, err);
+    }
+  }
+
+  console.log(`Bulk processing complete. ${allTrades.length} total trades from ${keys.length} filings.`);
+  return { trades: allTrades, count: allTrades.length };
 }
