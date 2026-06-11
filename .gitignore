@@ -5,7 +5,4 @@ terraform/.terraform/
 terraform/*.tfstate*
 terraform/terraform.tfvars
 terraform/.terraform.lock.hcl
-terraform/lambda.zip
-terraform/scanner.zip
-terraform/filing-processor.zip
-**/*.zip
+terraform/*.zip
