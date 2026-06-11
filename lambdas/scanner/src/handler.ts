@@ -1,12 +1,10 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { SSMClient, GetParameterCommand, PutParameterCommand } from "@aws-sdk/client-ssm";
+import { getSSMParam, putSSMParam } from "../../shared/ssm";
+import { initAnthropic } from "../../shared/anthropic";
+import { writeEventIfNew } from "../../shared/events";
 
 const RSS_URL = "https://www.trumpstruth.org/feed";
 const SSM_PREFIX = "/trump-pump";
-
-const ssm = new SSMClient({});
-
-let anthropic: Anthropic | null = null;
+const EVENTS_TABLE = process.env.EVENTS_TABLE || "trump-pump-events";
 
 interface TruthPost {
   id: string;
@@ -21,28 +19,6 @@ interface StockSentiment {
   rating: number;
   reasoning: string;
   quote: string;
-}
-
-async function getSSMParam(name: string, decrypt = false): Promise<string | null> {
-  try {
-    const result = await ssm.send(
-      new GetParameterCommand({ Name: name, WithDecryption: decrypt })
-    );
-    return result.Parameter?.Value ?? null;
-  } catch {
-    return null;
-  }
-}
-
-async function putSSMParam(name: string, value: string): Promise<void> {
-  await ssm.send(
-    new PutParameterCommand({
-      Name: name,
-      Value: value,
-      Type: "String",
-      Overwrite: true,
-    })
-  );
 }
 
 async function fetchPosts(): Promise<TruthPost[]> {
@@ -71,12 +47,6 @@ async function fetchPosts(): Promise<TruthPost[]> {
   }
 
   return posts;
-}
-
-function initAnthropic(): Anthropic {
-  if (anthropic) return anthropic;
-  anthropic = new Anthropic();
-  return anthropic;
 }
 
 async function analyzePost(post: TruthPost): Promise<StockSentiment> {
@@ -284,6 +254,23 @@ export async function handler(): Promise<void> {
 
     if (sentiment.isPositive && sentiment.ticker) {
       await sendAlert(post, sentiment);
+
+      const eventDate = new Date(post.pubDate).toISOString().split("T")[0];
+      const sortKey = `endorsement#${eventDate}`;
+      const created = await writeEventIfNew(EVENTS_TABLE, sentiment.ticker, sortKey, "endorsement", eventDate, {
+        source: "truth-social",
+        rating: sentiment.rating,
+        reasoning: sentiment.reasoning,
+        quote: sentiment.quote,
+        post_url: post.url,
+      });
+
+      if (created) {
+        console.log(`Event created: ${sentiment.ticker} ${sortKey}`);
+      } else {
+        console.log(`Event already exists: ${sentiment.ticker} ${sortKey}`);
+      }
+
       console.log(`Alert sent for $${sentiment.ticker}`);
       alertsSent++;
     }
