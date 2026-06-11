@@ -1,15 +1,9 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { SSMClient, GetParameterCommand, PutParameterCommand } from "@aws-sdk/client-ssm";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { getSSMParam, putSSMParam } from "../../shared/ssm";
+import { initAnthropic } from "../../shared/anthropic";
+import { eventExists, writeEvent } from "../../shared/events";
 
 const SSM_PREFIX = "/trump-pump";
 const TABLE_NAME = process.env.TABLE_NAME || "trump-pump-events";
-
-const ssm = new SSMClient({});
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-
-let anthropic: Anthropic | null = null;
 
 interface FeedConfig {
   id: string;
@@ -50,36 +44,6 @@ interface HaikuResult {
   sentiment_rating: number;
   reasoning: string;
   event_date: string;
-}
-
-// --- Utilities ---
-
-async function getSSMParam(name: string, decrypt = false): Promise<string | null> {
-  try {
-    const result = await ssm.send(
-      new GetParameterCommand({ Name: name, WithDecryption: decrypt })
-    );
-    return result.Parameter?.Value ?? null;
-  } catch {
-    return null;
-  }
-}
-
-async function putSSMParam(name: string, value: string): Promise<void> {
-  await ssm.send(
-    new PutParameterCommand({
-      Name: name,
-      Value: value,
-      Type: "String",
-      Overwrite: true,
-    })
-  );
-}
-
-function initAnthropic(): Anthropic {
-  if (anthropic) return anthropic;
-  anthropic = new Anthropic();
-  return anthropic;
 }
 
 // --- RSS Parsing ---
@@ -207,39 +171,6 @@ Only identify real stock tickers on major US exchanges. Be precise with ticker m
   }
 }
 
-// --- DynamoDB ---
-
-async function eventExists(ticker: string, sortKey: string): Promise<boolean> {
-  const result = await ddb.send(
-    new GetCommand({
-      TableName: TABLE_NAME,
-      Key: { ticker, sort_key: sortKey },
-    })
-  );
-  return !!result.Item;
-}
-
-async function writeEvent(
-  ticker: string,
-  sortKey: string,
-  eventType: string,
-  eventDate: string,
-  eventDetails: HaikuResult & { source_feed: string; article_title: string }
-): Promise<void> {
-  await ddb.send(
-    new PutCommand({
-      TableName: TABLE_NAME,
-      Item: {
-        ticker,
-        sort_key: sortKey,
-        event_type: eventType,
-        event_date: eventDate,
-        event_details: eventDetails,
-      },
-    })
-  );
-}
-
 // --- Handler ---
 
 export async function handler(): Promise<void> {
@@ -301,14 +232,14 @@ export async function handler(): Promise<void> {
       }
 
       const sortKey = `endorsement#${result.event_date}`;
-      const exists = await eventExists(result.ticker, sortKey);
+      const exists = await eventExists(TABLE_NAME, result.ticker, sortKey);
 
       if (exists) {
         console.log(`  -> Event already exists: ${result.ticker} ${sortKey}`);
         continue;
       }
 
-      await writeEvent(result.ticker, sortKey, "endorsement", result.event_date, {
+      await writeEvent(TABLE_NAME, result.ticker, sortKey, "endorsement", result.event_date, {
         ...result,
         source_feed: feed.id,
         article_title: article.title,

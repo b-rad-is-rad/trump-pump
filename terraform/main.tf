@@ -68,6 +68,12 @@ data "aws_iam_policy_document" "lambda_permissions" {
     actions   = ["kms:Decrypt"]
     resources = ["*"]
   }
+
+  # DynamoDB - read/write events
+  statement {
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]
+    resources = [aws_dynamodb_table.events.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "lambda" {
@@ -167,6 +173,12 @@ resource "aws_lambda_function" "scanner" {
 
   filename         = "${path.module}/scanner.zip"
   source_code_hash = filebase64sha256("${path.module}/scanner.zip")
+
+  environment {
+    variables = {
+      EVENTS_TABLE = aws_dynamodb_table.events.name
+    }
+  }
 }
 
 resource "aws_cloudwatch_log_group" "lambda" {
