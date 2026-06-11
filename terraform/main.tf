@@ -189,7 +189,8 @@ resource "aws_lambda_function" "filing_processor" {
 
   environment {
     variables = {
-      TABLE_NAME = aws_dynamodb_table.stock_filings.name
+      TABLE_NAME    = aws_dynamodb_table.stock_filings.name
+      NODE_OPTIONS  = "--no-deprecation"
     }
   }
 }
