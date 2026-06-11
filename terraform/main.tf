@@ -114,10 +114,16 @@ data "aws_iam_policy_document" "filing_processor_permissions" {
     resources = ["${aws_s3_bucket.filings.arn}/*"]
   }
 
-  # DynamoDB - write trades
+  # S3 - list bucket for bulk processing
   statement {
-    actions   = ["dynamodb:BatchWriteItem", "dynamodb:PutItem"]
-    resources = [aws_dynamodb_table.stock_filings.arn]
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.filings.arn]
+  }
+
+  # DynamoDB - write events
+  statement {
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]
+    resources = [aws_dynamodb_table.events.arn]
   }
 }
 
@@ -177,6 +183,7 @@ resource "aws_lambda_function" "scanner" {
   environment {
     variables = {
       EVENTS_TABLE = aws_dynamodb_table.events.name
+      NODE_OPTIONS = "--no-deprecation"
     }
   }
 }
@@ -201,7 +208,7 @@ resource "aws_lambda_function" "filing_processor" {
 
   environment {
     variables = {
-      TABLE_NAME    = aws_dynamodb_table.stock_filings.name
+      EVENTS_TABLE  = aws_dynamodb_table.events.name
       NODE_OPTIONS  = "--no-deprecation"
     }
   }
@@ -292,7 +299,8 @@ resource "aws_lambda_function" "news_scanner" {
 
   environment {
     variables = {
-      TABLE_NAME = aws_dynamodb_table.events.name
+      TABLE_NAME   = aws_dynamodb_table.events.name
+      NODE_OPTIONS = "--no-deprecation"
     }
   }
 }

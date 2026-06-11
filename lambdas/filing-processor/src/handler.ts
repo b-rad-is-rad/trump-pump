@@ -1,19 +1,14 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
-import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, BatchWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { S3Client, GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 // Import from lib directly to skip index.js which tries to load a test PDF
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
+import { getSSMParam } from "../../shared/ssm";
+import { initAnthropic } from "../../shared/anthropic";
+import { writeEvent } from "../../shared/events";
 
 const SSM_PREFIX = "/trump-pump";
-const TABLE_NAME = process.env.TABLE_NAME || "trump-stock-filings";
+const EVENTS_TABLE = process.env.EVENTS_TABLE || "trump-pump-events";
 
-const ssm = new SSMClient({});
 const s3 = new S3Client({});
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-
-let anthropic: Anthropic | null = null;
 
 interface FilingTrade {
   ticker: string;
@@ -28,25 +23,47 @@ interface FilingTrade {
 
 interface LambdaEvent {
   bucket: string;
-  key: string;
-  file_date: string; // date the 278-T was filed, e.g. "2026-05-08"
+  key?: string;      // omit to process all PDFs in the bucket
+  file_date?: string; // optional override; parsed from key if omitted
 }
 
-async function getSSMParam(name: string, decrypt = false): Promise<string | null> {
-  try {
-    const result = await ssm.send(
-      new GetParameterCommand({ Name: name, WithDecryption: decrypt })
-    );
-    return result.Parameter?.Value ?? null;
-  } catch {
-    return null;
+function parseDateFromKey(key: string): string {
+  // "trump-278t-2026-05-08.pdf" -> 2026-05-08
+  const isoMatch = key.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+
+  // "Donald J. Trump 11.14.2025 278-T.pdf" or "Donald-J-Trump-4.20.2026-278T.pdf"
+  // or "Trump, Donald J.-05.08.2026-278T.pdf"
+  const usMatch = key.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if (usMatch) {
+    const month = usMatch[1].padStart(2, "0");
+    const day = usMatch[2].padStart(2, "0");
+    return `${usMatch[3]}-${month}-${day}`;
   }
+
+  throw new Error(`Could not parse date from key: ${key}`);
 }
 
-function initAnthropic(): Anthropic {
-  if (anthropic) return anthropic;
-  anthropic = new Anthropic();
-  return anthropic;
+async function listPdfs(bucket: string): Promise<string[]> {
+  const keys: string[] = [];
+  let continuationToken: string | undefined;
+
+  do {
+    const result = await s3.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        ContinuationToken: continuationToken,
+      })
+    );
+    for (const obj of result.Contents ?? []) {
+      if (obj.Key?.endsWith(".pdf")) {
+        keys.push(obj.Key);
+      }
+    }
+    continuationToken = result.NextContinuationToken;
+  } while (continuationToken);
+
+  return keys;
 }
 
 async function downloadPdf(bucket: string, key: string): Promise<Buffer> {
@@ -158,7 +175,7 @@ async function extractTrades(pdfBuffer: Buffer, fileDate: string): Promise<Filin
 
   const rawTrades: Omit<FilingTrade, "file_date" | "ticker_price_on_transaction_date">[] = JSON.parse(arrayMatch[0]);
 
-  // Deduplicate by the DynamoDB key: ticker + sort_key
+  // Deduplicate by unique key
   const seen = new Set<string>();
   const trades = rawTrades.filter((t) => {
     const key = `${t.ticker}#${t.transaction_date}#${t.type}#${t.amount_range_min}`;
@@ -178,11 +195,9 @@ async function extractTrades(pdfBuffer: Buffer, fileDate: string): Promise<Filin
 
 async function fetchHistoricalPrice(ticker: string, date: string): Promise<number | null> {
   try {
-    // Yahoo Finance historical: use period1/period2 as unix timestamps
-    // We want the closing price on the given date
     const d = new Date(date);
     const period1 = Math.floor(d.getTime() / 1000);
-    const period2 = period1 + 86400; // next day
+    const period2 = period1 + 86400;
 
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?period1=${period1}&period2=${period2}&interval=1d`;
     const response = await fetch(url, {
@@ -199,7 +214,6 @@ async function fetchHistoricalPrice(ticker: string, date: string): Promise<numbe
 }
 
 async function enrichWithPrices(trades: FilingTrade[]): Promise<FilingTrade[]> {
-  // Dedupe price lookups: same ticker + same date only needs one fetch
   const priceCache = new Map<string, number | null>();
 
   for (const trade of trades) {
@@ -214,83 +228,78 @@ async function enrichWithPrices(trades: FilingTrade[]): Promise<FilingTrade[]> {
   return trades;
 }
 
-async function writeToDynamo(trades: FilingTrade[]): Promise<void> {
-  // DynamoDB BatchWrite supports max 25 items per request
-  const batches: FilingTrade[][] = [];
-  for (let i = 0; i < trades.length; i += 25) {
-    batches.push(trades.slice(i, i + 25));
-  }
+async function writeEvents(trades: FilingTrade[]): Promise<void> {
+  for (const trade of trades) {
+    const eventType = trade.type === "purchase" ? "stock_purchase" : "stock_sell";
+    const sortKey = `${eventType}#${trade.transaction_date}#${trade.amount_range_min}`;
 
-  for (const batch of batches) {
-    let unprocessed: Record<string, any[]> | undefined = {
-      [TABLE_NAME]: batch.map((trade) => ({
-        PutRequest: {
-          Item: {
-            ticker: trade.ticker,
-            sort_key: `${trade.transaction_date}#${trade.type}#${trade.amount_range_min}`,
-            transaction_date: trade.transaction_date,
-            description: trade.description,
-            type: trade.type,
-            file_date: trade.file_date,
-            amount_range_min: trade.amount_range_min,
-            amount_range_max: trade.amount_range_max,
-            ticker_price_on_transaction_date: trade.ticker_price_on_transaction_date,
-          },
-        },
-      })),
-    };
+    await writeEvent(EVENTS_TABLE, trade.ticker, sortKey, eventType, trade.transaction_date, {
+      description: trade.description,
+      transaction_date: trade.transaction_date,
+      file_date: trade.file_date,
+      amount_range_min: trade.amount_range_min,
+      amount_range_max: trade.amount_range_max,
+      ticker_price_on_transaction_date: trade.ticker_price_on_transaction_date,
+    });
 
-    let retries = 0;
-    const maxRetries = 5;
-
-    while (unprocessed && Object.keys(unprocessed).length > 0) {
-      const result = await ddb.send(
-        new BatchWriteCommand({ RequestItems: unprocessed })
-      );
-
-      unprocessed = result.UnprocessedItems as Record<string, any[]> | undefined;
-
-      if (unprocessed && Object.keys(unprocessed).length > 0) {
-        retries++;
-        if (retries >= maxRetries) {
-          const remaining = Object.values(unprocessed).flat().length;
-          throw new Error(`Failed to write ${remaining} items after ${maxRetries} retries`);
-        }
-        // Exponential backoff
-        await new Promise((r) => setTimeout(r, 100 * Math.pow(2, retries)));
-      }
-    }
-
-    console.log(`Wrote batch of ${batch.length} trades to DynamoDB`);
+    console.log(`Event created: ${trade.ticker} ${sortKey}`);
   }
 }
 
-export async function handler(event: LambdaEvent): Promise<{ trades: FilingTrade[]; count: number }> {
-  console.log(`Processing filing: s3://${event.bucket}/${event.key} (filed: ${event.file_date})`);
+async function processSingleFiling(bucket: string, key: string, fileDate: string): Promise<FilingTrade[]> {
+  console.log(`Processing filing: s3://${bucket}/${key} (filed: ${fileDate})`);
 
+  // Step 1: Download PDF from S3
+  console.log("Downloading PDF from S3...");
+  const pdfBuffer = await downloadPdf(bucket, key);
+  console.log(`Downloaded ${(pdfBuffer.length / 1024 / 1024).toFixed(1)}MB PDF`);
+
+  // Step 2: Extract text from PDF, then extract trades via Claude Opus
+  console.log("Extracting trades via text extraction + Claude Opus...");
+  const trades = await extractTrades(pdfBuffer, fileDate);
+
+  // Step 3: Enrich with historical prices
+  console.log("Fetching historical prices...");
+  const enrichedTrades = await enrichWithPrices(trades);
+
+  // Step 4: Write events to DynamoDB
+  console.log("Writing events to DynamoDB...");
+  await writeEvents(enrichedTrades);
+
+  console.log(`Done. Processed ${enrichedTrades.length} trades from ${key}.`);
+  return enrichedTrades;
+}
+
+export async function handler(event: LambdaEvent): Promise<{ trades: FilingTrade[]; count: number }> {
   // Load API key from SSM
   const apiKey = await getSSMParam(`${SSM_PREFIX}/anthropic-api-key`, true);
   if (apiKey) {
     process.env.ANTHROPIC_API_KEY = apiKey;
   }
 
-  // Step 1: Download PDF from S3
-  console.log("Downloading PDF from S3...");
-  const pdfBuffer = await downloadPdf(event.bucket, event.key);
-  console.log(`Downloaded ${(pdfBuffer.length / 1024 / 1024).toFixed(1)}MB PDF`);
+  // Single file mode
+  if (event.key) {
+    const fileDate = event.file_date || parseDateFromKey(event.key);
+    const trades = await processSingleFiling(event.bucket, event.key, fileDate);
+    return { trades, count: trades.length };
+  }
 
-  // Step 2: Extract text from PDF, then extract trades via Claude Opus
-  console.log("Extracting trades via text extraction + Claude Opus...");
-  const trades = await extractTrades(pdfBuffer, event.file_date);
+  // Bulk mode: process all PDFs in the bucket
+  console.log(`Bulk mode: listing all PDFs in s3://${event.bucket}/`);
+  const keys = await listPdfs(event.bucket);
+  console.log(`Found ${keys.length} PDFs to process.`);
 
-  // Step 3: Enrich with historical prices
-  console.log("Fetching historical prices...");
-  const enrichedTrades = await enrichWithPrices(trades);
+  const allTrades: FilingTrade[] = [];
+  for (const key of keys) {
+    try {
+      const fileDate = parseDateFromKey(key);
+      const trades = await processSingleFiling(event.bucket, key, fileDate);
+      allTrades.push(...trades);
+    } catch (err) {
+      console.error(`Failed to process ${key}:`, err);
+    }
+  }
 
-  // Step 4: Write to DynamoDB
-  console.log("Writing trades to DynamoDB...");
-  await writeToDynamo(enrichedTrades);
-
-  console.log(`Done. Processed ${enrichedTrades.length} trades from filing.`);
-  return { trades: enrichedTrades, count: enrichedTrades.length };
+  console.log(`Bulk processing complete. ${allTrades.length} total trades from ${keys.length} filings.`);
+  return { trades: allTrades, count: allTrades.length };
 }
