@@ -1,4 +1,5 @@
 import { Show } from "@clerk/nextjs";
+import SignalFeed from "./components/signal-feed";
 
 export default function Home() {
   return (
@@ -9,7 +10,7 @@ export default function Home() {
       </Show>
       <Show when="signed-in">
         <h1 className="text-2xl font-bold mb-4">Signal Feed</h1>
-        <p className="text-gray-600">Coming soon.</p>
+        <SignalFeed />
       </Show>
     </div>
   );
