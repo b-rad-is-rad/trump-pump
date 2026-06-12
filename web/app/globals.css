@@ -115,6 +115,7 @@ body::after {
    Uses padding trick: gradient bg on outer,
    solid bg on inner pseudo = border effect
    ======================================== */
+/* Search bar - full bright gradient border */
 .gradient-border {
   position: relative;
   background: var(--bg-surface);
@@ -150,29 +151,40 @@ body::after {
     0 0 40px rgba(139, 92, 246, 0.06);
 }
 
-/* Subtle version (dimmer gradient) */
-.gradient-border-subtle::before {
-  opacity: 0.4;
-}
-
-.gradient-border-subtle:hover::before {
-  opacity: 0.8;
-  transition: opacity 0.3s ease;
-}
-
 /* ========================================
-   Signal card - left accent bar variant
+   Signal card - subtle border, brightens on hover
    ======================================== */
 .signal-card-wrap {
+  position: relative;
+  border-radius: 11px;
+  transition: box-shadow 0.25s ease;
+}
+
+.signal-card-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   border-radius: 11px;
   padding: 1px;
   background: var(--gradient-main);
-  opacity: 0.5;
-  transition: opacity 0.25s ease, box-shadow 0.25s ease;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.35;
+  transition: opacity 0.25s ease;
+}
+
+.signal-card-wrap:hover::before {
+  opacity: 0.85;
 }
 
 .signal-card-wrap:hover {
-  opacity: 1;
   box-shadow:
     0 4px 24px rgba(0, 0, 0, 0.3),
     0 0 20px rgba(255, 107, 44, 0.06),
@@ -284,8 +296,8 @@ body::after {
 }
 
 .input-field:focus {
-  border-color: var(--accent-orange);
-  box-shadow: 0 0 0 3px rgba(255, 107, 44, 0.1);
+  border-color: rgba(255, 107, 44, 0.45);
+  box-shadow: 0 0 0 2px rgba(255, 107, 44, 0.06);
 }
 
 /* ========================================

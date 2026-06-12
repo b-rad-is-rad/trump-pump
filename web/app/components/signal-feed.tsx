@@ -160,7 +160,7 @@ export default function SignalFeed() {
     <div className="flex flex-col gap-4">
       {/* Controls bar */}
       <div
-        className="gradient-border gradient-border-subtle fade-up"
+        className="gradient-border fade-up"
         style={{ borderRadius: "12px" }}
       >
         <div style={{ padding: "16px" }}>
