@@ -1,0 +1,428 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Source+Code+Pro:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+:root {
+  /* Backgrounds */
+  --bg-base: #08080C;
+  --bg-raised: #0F0F16;
+  --bg-surface: #16162A;
+  --bg-surface-hover: #1E1E36;
+  --bg-input: #0C0C14;
+
+  /* Borders */
+  --border: #1E1E32;
+  --border-subtle: #14142A;
+  --border-hover: #2A2A48;
+
+  /* Gradient accents */
+  --accent-orange: #FF6B2C;
+  --accent-orange-light: #FF8A52;
+  --accent-purple: #8B5CF6;
+  --accent-purple-light: #A78BFA;
+  --gradient-main: linear-gradient(135deg, #FF6B2C, #D946A8, #8B5CF6);
+  --gradient-horizontal: linear-gradient(90deg, #FF6B2C, #D946A8, #8B5CF6);
+  --gradient-subtle: linear-gradient(135deg, rgba(255, 107, 44, 0.15), rgba(139, 92, 246, 0.15));
+
+  /* Text */
+  --text-primary: #EEEEF4;
+  --text-secondary: #9494B0;
+  --text-dim: #5A5A78;
+  --text-muted: #3A3A56;
+
+  /* Status */
+  --red: #FF4757;
+  --green: #2ED573;
+  --amber: #FFA502;
+
+  /* Glow */
+  --glow-orange: rgba(255, 107, 44, 0.12);
+  --glow-purple: rgba(139, 92, 246, 0.12);
+  --glow-card: rgba(255, 107, 44, 0.04);
+}
+
+@theme inline {
+  --color-background: var(--bg-base);
+  --color-foreground: var(--text-primary);
+  --font-sans: 'Outfit', system-ui, sans-serif;
+  --font-mono: 'Source Code Pro', monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Noise grain overlay */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 256px 256px;
+}
+
+/* Ambient gradient glow behind content */
+body::after {
+  content: "";
+  position: fixed;
+  top: -30%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 800px;
+  height: 600px;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 107, 44, 0.06) 0%,
+    rgba(217, 70, 168, 0.03) 40%,
+    transparent 70%
+  );
+}
+
+/* Display heading font */
+.font-display {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+/* Mono data font */
+.font-data {
+  font-family: 'Source Code Pro', monospace;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+/* ========================================
+   Gradient border card
+   Uses padding trick: gradient bg on outer,
+   solid bg on inner pseudo = border effect
+   ======================================== */
+/* Search bar - full bright gradient border */
+.gradient-border {
+  position: relative;
+  background: var(--bg-surface);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.gradient-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  padding: 1px;
+  background: var(--gradient-main);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.gradient-border-hover {
+  transition: box-shadow 0.3s ease;
+}
+
+.gradient-border-hover:hover {
+  box-shadow:
+    0 0 20px rgba(255, 107, 44, 0.08),
+    0 0 40px rgba(139, 92, 246, 0.06);
+}
+
+/* ========================================
+   Signal card - subtle border, brightens on hover
+   ======================================== */
+.signal-card-wrap {
+  position: relative;
+  border-radius: 11px;
+  transition: box-shadow 0.25s ease;
+}
+
+.signal-card-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  padding: 1px;
+  background: var(--gradient-main);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.35;
+  transition: opacity 0.25s ease;
+}
+
+.signal-card-wrap:hover::before {
+  opacity: 0.85;
+}
+
+.signal-card-wrap:hover {
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.3),
+    0 0 20px rgba(255, 107, 44, 0.06),
+    0 0 40px rgba(139, 92, 246, 0.04);
+}
+
+.signal-card {
+  background: var(--bg-surface);
+  border-radius: 10px;
+  transition: background 0.25s ease;
+}
+
+.signal-card-wrap:hover .signal-card {
+  background: var(--bg-surface-hover);
+}
+
+/* ========================================
+   Gradient text
+   ======================================== */
+.gradient-text {
+  background: var(--gradient-main);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ========================================
+   Glowing dot (live indicator)
+   ======================================== */
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 4px var(--accent-orange), 0 0 8px rgba(255, 107, 44, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 8px var(--accent-orange), 0 0 20px rgba(255, 107, 44, 0.5);
+  }
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-orange);
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+/* ========================================
+   Pill / badge styles
+   ======================================== */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pill-orange {
+  background: rgba(255, 107, 44, 0.12);
+  color: var(--accent-orange-light);
+  border: 1px solid rgba(255, 107, 44, 0.2);
+}
+
+.pill-purple {
+  background: rgba(139, 92, 246, 0.12);
+  color: var(--accent-purple-light);
+  border: 1px solid rgba(139, 92, 246, 0.2);
+}
+
+.pill-dim {
+  background: rgba(90, 90, 120, 0.12);
+  color: var(--text-secondary);
+  border: 1px solid rgba(90, 90, 120, 0.2);
+}
+
+.pill-green {
+  background: rgba(46, 213, 115, 0.10);
+  color: var(--green);
+  border: 1px solid rgba(46, 213, 115, 0.2);
+}
+
+.pill-red {
+  background: rgba(255, 71, 87, 0.10);
+  color: var(--red);
+  border: 1px solid rgba(255, 71, 87, 0.2);
+}
+
+/* ========================================
+   Inputs
+   ======================================== */
+.input-field {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-family: 'Source Code Pro', monospace;
+  color: var(--text-primary);
+  transition: all 0.2s ease;
+  outline: none;
+}
+
+.input-field::placeholder {
+  color: var(--text-muted);
+}
+
+.input-field:focus {
+  border-color: rgba(255, 107, 44, 0.45);
+  box-shadow: 0 0 0 2px rgba(255, 107, 44, 0.06);
+}
+
+/* ========================================
+   Button
+   ======================================== */
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+  background: var(--bg-surface);
+}
+
+.btn-ghost:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.btn-gradient {
+  position: relative;
+  background: var(--gradient-main);
+  border: none;
+  border-radius: 8px;
+  padding: 10px 24px;
+  font-size: 14px;
+  font-weight: 600;
+  color: white;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  overflow: hidden;
+}
+
+.btn-gradient::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0);
+  transition: background 0.2s ease;
+}
+
+.btn-gradient:hover::before {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* ========================================
+   Animations
+   ======================================== */
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-up {
+  animation: fade-in-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Stagger children */
+.stagger > *:nth-child(1) { animation-delay: 0ms; }
+.stagger > *:nth-child(2) { animation-delay: 50ms; }
+.stagger > *:nth-child(3) { animation-delay: 100ms; }
+.stagger > *:nth-child(4) { animation-delay: 150ms; }
+.stagger > *:nth-child(5) { animation-delay: 200ms; }
+.stagger > *:nth-child(6) { animation-delay: 250ms; }
+.stagger > *:nth-child(7) { animation-delay: 300ms; }
+.stagger > *:nth-child(8) { animation-delay: 350ms; }
+.stagger > *:nth-child(9) { animation-delay: 400ms; }
+.stagger > *:nth-child(10) { animation-delay: 450ms; }
+.stagger > *:nth-child(n+11) { animation-delay: 500ms; }
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--bg-surface) 0%,
+    var(--bg-surface-hover) 40%,
+    var(--bg-surface) 80%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* ========================================
+   Scrollbar
+   ======================================== */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-hover);
+}
+
+/* ========================================
+   Selection
+   ======================================== */
+::selection {
+  background: rgba(255, 107, 44, 0.3);
+  color: var(--text-primary);
+}
