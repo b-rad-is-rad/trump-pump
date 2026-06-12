@@ -38,10 +38,11 @@ interface Article {
 }
 
 interface HaikuResult {
-  is_endorsement: boolean;
+  is_signal: boolean;
+  category: "company" | "macro" | null;
   ticker: string | null;
   company_name: string | null;
-  sentiment_rating: number;
+  signal_rating: number;
   reasoning: string;
   event_date: string;
 }
@@ -124,7 +125,11 @@ async function analyzeArticle(article: Article): Promise<HaikuResult> {
     messages: [
       {
         role: "user",
-        content: `Analyze this news article title and description for a Trump endorsement or strong positive sentiment toward a publicly traded US stock.
+        content: `Analyze this news article for bullish stock signals related to Trump.
+
+There are two types of signals:
+1. COMPANY — Trump endorsing or expressing strong positive sentiment toward a specific publicly traded company. Use the company's real ticker symbol.
+2. MACRO — Trump taking action or making statements that are broadly bullish for the US stock market (e.g., peace deals, de-escalation, tariff reductions, trade deals, lower interest rates, deregulation). Use ticker "SPY" for these.
 
 Title: "${article.title}"
 Description: "${article.description}"
@@ -132,24 +137,25 @@ Published: ${article.pubDate}
 
 Respond in JSON only (no markdown, no code fences):
 {
-  "is_endorsement": boolean,
+  "is_signal": boolean,
+  "category": "company" or "macro" or null,
   "ticker": "SYMBOL" or null,
   "company_name": "Company Name" or null,
-  "sentiment_rating": 1-3,
+  "signal_rating": 1-3,
   "reasoning": "brief explanation",
   "event_date": "YYYY-MM-DD"
 }
 
-Rating scale:
-1 = Mentions a company/stock in a positive light
-2 = Strong positive sentiment, explicit praise, or meeting with company leadership
-3 = Direct endorsement, call to buy, or major policy action benefiting a specific company
+Rating scale (based on strength of the signal):
+1 = Casual mention or mild positive tone
+2 = Strong, emphatic statement or clear policy direction
+3 = Major announcement or decisive action taken (e.g., deal signed, strikes cancelled, executive order issued)
 
 For event_date, use the article's publication date in YYYY-MM-DD format.
 
-If the article is NOT about Trump expressing positive sentiment toward a specific publicly traded company (NYSE/NASDAQ), set is_endorsement to false, ticker to null, and sentiment_rating to 0.
+If the article does not contain a bullish signal for either a specific company or the broader market, set is_signal to false, category to null, ticker to null, and signal_rating to 0.
 
-Only identify real stock tickers on major US exchanges. Be precise with ticker mapping.`,
+Only identify real stock tickers on major US exchanges (NYSE, NASDAQ). For broad market signals, always use "SPY". Be precise with ticker mapping.`,
       },
     ],
   });
@@ -161,10 +167,11 @@ Only identify real stock tickers on major US exchanges. Be precise with ticker m
     return JSON.parse(text);
   } catch {
     return {
-      is_endorsement: false,
+      is_signal: false,
+      category: null,
       ticker: null,
       company_name: null,
-      sentiment_rating: 0,
+      signal_rating: 0,
       reasoning: "Failed to parse AI response",
       event_date: "",
     };
@@ -226,12 +233,13 @@ export async function handler(): Promise<void> {
 
       const result = await analyzeArticle(article);
 
-      if (!result.is_endorsement || !result.ticker) {
-        console.log(`  -> Not an endorsement`);
+      if (!result.is_signal || !result.ticker) {
+        console.log(`  -> No signal`);
         continue;
       }
 
-      const sortKey = `endorsement#${result.event_date}`;
+      const eventType = result.category === "macro" ? "macro_bullish" : "endorsement";
+      const sortKey = `${eventType}#${result.event_date}`;
       const exists = await eventExists(TABLE_NAME, result.ticker, sortKey);
 
       if (exists) {
@@ -239,13 +247,13 @@ export async function handler(): Promise<void> {
         continue;
       }
 
-      await writeEvent(TABLE_NAME, result.ticker, sortKey, "endorsement", result.event_date, {
+      await writeEvent(TABLE_NAME, result.ticker, sortKey, eventType, result.event_date, {
         ...result,
         source_feed: feed.id,
         article_title: article.title,
       });
 
-      console.log(`  -> Created event: ${result.ticker} ${sortKey} (rating: ${result.sentiment_rating})`);
+      console.log(`  -> Created event: ${result.ticker} ${sortKey} (rating: ${result.signal_rating})`);
       eventsCreated++;
     }
 

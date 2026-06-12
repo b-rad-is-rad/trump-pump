@@ -14,7 +14,8 @@ interface TruthPost {
 }
 
 interface StockSentiment {
-  isPositive: boolean;
+  isSignal: boolean;
+  category: "company" | "macro" | null;
   ticker: string | null;
   rating: number;
   reasoning: string;
@@ -58,27 +59,32 @@ async function analyzePost(post: TruthPost): Promise<StockSentiment> {
     messages: [
       {
         role: "user",
-        content: `Analyze this Truth Social post by Donald Trump for positive sentiment toward a publicly traded stock.
+        content: `Analyze this Truth Social post by Donald Trump for bullish stock signals.
+
+There are two types of signals:
+1. COMPANY — a positive endorsement of a specific publicly traded company. Use the company's real ticker symbol.
+2. MACRO — a statement that is broadly bullish for the US stock market (e.g., peace deals, de-escalation, tariff reductions, trade deals, lower interest rates, deregulation). Use ticker "SPY" for these.
 
 Post: "${post.text}"
 
 Respond in JSON only (no markdown, no code fences):
 {
-  "isPositive": boolean,
+  "isSignal": boolean,
+  "category": "company" or "macro" or null,
   "ticker": "SYMBOL" or null,
   "rating": 1-3,
   "reasoning": "brief explanation",
-  "quote": "the key phrase from the post showing positive sentiment"
+  "quote": "the key phrase from the post"
 }
 
-Rating scale:
-1 = Mentions a company/stock in a positive light (e.g., "Great meeting with Tim Cook at Apple today")
-2 = Strong positive sentiment toward a company (e.g., "Apple is doing incredible things for America")
-3 = Explicit buy signal or direct endorsement (e.g., "Everyone should go buy a Dell!")
+Rating scale (based on strength of Trump's statement):
+1 = Casual mention or mild positive tone
+2 = Strong, emphatic statement with clear conviction
+3 = Major announcement or decisive action taken (e.g., deal signed, strikes cancelled, executive order issued)
 
-If the post is NOT about a publicly traded stock or is not positive toward one, set isPositive to false, ticker to null, and rating to 0.
+If the post contains no bullish signal for either a company or the broader market, set isSignal to false, category to null, ticker to null, and rating to 0.
 
-Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ).`,
+Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ). For broad market signals, always use "SPY".`,
       },
     ],
   });
@@ -89,7 +95,7 @@ Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ)
   try {
     return JSON.parse(text);
   } catch {
-    return { isPositive: false, ticker: null, rating: 0, reasoning: "Failed to parse AI response", quote: "" };
+    return { isSignal: false, category: null, ticker: null, rating: 0, reasoning: "Failed to parse AI response", quote: "" };
   }
 }
 
@@ -211,7 +217,8 @@ export async function handler(): Promise<void> {
     const post = posts[0];
     console.log(`TEST MODE: Sending test alert for post ${post.id}: ${post.text.substring(0, 80)}...`);
     const testSentiment: StockSentiment = {
-      isPositive: true,
+      isSignal: true,
+      category: "company",
       ticker: "AAPL",
       rating: 1,
       reasoning: "Test mode - E2E testing. Test stock price is always for $AAPL. Test URL is always Trump's latest unhinged tweet.",
@@ -250,15 +257,17 @@ export async function handler(): Promise<void> {
     console.log(`Analyzing post ${post.id}: ${post.text.substring(0, 80)}...`);
 
     const sentiment = await analyzePost(post);
-    console.log(`Result: positive=${sentiment.isPositive}, ticker=${sentiment.ticker}, rating=${sentiment.rating}`);
+    console.log(`Result: signal=${sentiment.isSignal}, category=${sentiment.category}, ticker=${sentiment.ticker}, rating=${sentiment.rating}`);
 
-    if (sentiment.isPositive && sentiment.ticker) {
+    if (sentiment.isSignal && sentiment.ticker) {
       await sendAlert(post, sentiment);
 
       const eventDate = new Date(post.pubDate).toISOString().split("T")[0];
-      const sortKey = `endorsement#${eventDate}`;
-      const created = await writeEventIfNew(EVENTS_TABLE, sentiment.ticker, sortKey, "endorsement", eventDate, {
+      const eventType = sentiment.category === "macro" ? "macro_bullish" : "endorsement";
+      const sortKey = `${eventType}#${eventDate}`;
+      const created = await writeEventIfNew(EVENTS_TABLE, sentiment.ticker, sortKey, eventType, eventDate, {
         source: "truth-social",
+        category: sentiment.category,
         rating: sentiment.rating,
         reasoning: sentiment.reasoning,
         quote: sentiment.quote,
