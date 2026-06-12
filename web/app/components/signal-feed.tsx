@@ -35,6 +35,13 @@ const LEVEL_LABELS: Record<number, string> = {
   3: "Convergence",
 };
 
+const LEVEL_PILL: Record<number, string> = {
+  0: "pill-dim",
+  1: "pill-purple",
+  2: "pill-orange",
+  3: "pill-green",
+};
+
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", {
     month: "short",
@@ -70,7 +77,6 @@ export default function SignalFeed() {
   const search = useDebounce(searchInput, 300);
   const ticker = useDebounce(tickerInput, 300);
 
-  // Reset to page 1 when filters change
   const prevSearch = useRef(search);
   const prevTicker = useRef(ticker);
   useEffect(() => {
@@ -121,21 +127,29 @@ export default function SignalFeed() {
   }
 
   const paginationControls = pagination && pagination.totalPages > 1 && (
-    <div className="flex items-center justify-between text-sm">
+    <div className="flex items-center justify-between py-2">
       <button
         onClick={() => setPage((p) => Math.max(1, p - 1))}
         disabled={page <= 1}
-        className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        className="btn-ghost"
+        style={{ padding: "6px 16px", fontSize: "12px" }}
       >
         Previous
       </button>
-      <span className="text-gray-500 dark:text-gray-400">
-        Page {pagination.page} of {pagination.totalPages} ({pagination.total} signals)
+      <span
+        className="font-data text-xs"
+        style={{ color: "var(--text-dim)" }}
+      >
+        {pagination.page} / {pagination.totalPages}
+        <span style={{ marginLeft: "8px", color: "var(--text-muted)" }}>
+          ({pagination.total})
+        </span>
       </span>
       <button
         onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
         disabled={page >= pagination.totalPages}
-        className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        className="btn-ghost"
+        style={{ padding: "6px 16px", fontSize: "12px" }}
       >
         Next
       </button>
@@ -143,94 +157,179 @@ export default function SignalFeed() {
   );
 
   return (
-    <div className="w-full max-w-3xl mx-auto flex flex-col gap-4">
-      {/* Controls */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="flex flex-1 gap-2">
-          <input
-            type="text"
-            value={tickerInput}
-            onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
-            placeholder="Ticker"
-            className="w-20 px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search signals..."
-            className="flex-1 px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-        <div className="flex gap-2 items-center">
-          <select
-            value={sort}
-            onChange={(e) => handleSortChange(e.target.value)}
-            className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {SORT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={toggleOrder}
-            title={order === "desc" ? "Descending" : "Ascending"}
-            className="px-2 py-1.5 rounded border border-gray-300 dark:border-gray-600 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-          >
-            {order === "desc" ? "\u2193" : "\u2191"}
-          </button>
+    <div className="flex flex-col gap-4">
+      {/* Controls bar */}
+      <div
+        className="gradient-border gradient-border-subtle fade-up"
+        style={{ borderRadius: "12px" }}
+      >
+        <div style={{ padding: "16px" }}>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="flex flex-1 gap-2">
+              <input
+                type="text"
+                value={tickerInput}
+                onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
+                placeholder="TICKER"
+                className="input-field font-data"
+                style={{
+                  width: "90px",
+                  fontSize: "13px",
+                  letterSpacing: "0.05em",
+                  color: "var(--accent-orange)",
+                }}
+              />
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search signals..."
+                className="input-field flex-1"
+              />
+            </div>
+            <div className="flex gap-2 items-center">
+              <select
+                value={sort}
+                onChange={(e) => handleSortChange(e.target.value)}
+                className="input-field"
+                style={{
+                  cursor: "pointer",
+                  fontSize: "12px",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={toggleOrder}
+                title={order === "desc" ? "Descending" : "Ascending"}
+                className="btn-ghost font-data"
+                style={{
+                  padding: "8px 12px",
+                  fontSize: "14px",
+                  color: order === "desc" ? "var(--accent-orange)" : "var(--accent-purple)",
+                }}
+              >
+                {order === "desc" ? "\u2193" : "\u2191"}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
       {/* Top pagination */}
       {paginationControls}
 
-      {/* Content */}
+      {/* Signal list */}
       {loading ? (
-        <div className="text-center py-12 text-gray-500 dark:text-gray-400">Loading...</div>
+        <div className="fade-up" style={{ padding: "60px 0", textAlign: "center" }}>
+          <div
+            style={{
+              width: "32px",
+              height: "32px",
+              margin: "0 auto 16px",
+              borderRadius: "50%",
+              background: "var(--gradient-main)",
+              animation: "pulse-glow 1.5s ease-in-out infinite",
+            }}
+          />
+          <p
+            className="font-data text-xs uppercase tracking-widest"
+            style={{ color: "var(--text-dim)" }}
+          >
+            Loading signals
+          </p>
+        </div>
       ) : error ? (
-        <div className="text-center py-12 text-red-500">{error}</div>
+        <div className="fade-up" style={{ padding: "60px 0", textAlign: "center" }}>
+          <p className="font-display text-2xl mb-2" style={{ color: "var(--red)" }}>
+            Error
+          </p>
+          <p className="text-sm" style={{ color: "var(--text-dim)" }}>{error}</p>
+        </div>
       ) : signals.length === 0 ? (
-        <div className="text-center py-12 text-gray-500 dark:text-gray-400">
-          <p className="text-lg font-medium">No signals</p>
-          <p className="text-sm mt-1">
-            {search || ticker ? "No results for that filter." : "No signals have been recorded yet."}
+        <div className="fade-up" style={{ padding: "60px 0", textAlign: "center" }}>
+          <p className="font-display text-3xl gradient-text mb-3">
+            No Signals
+          </p>
+          <p className="text-sm" style={{ color: "var(--text-dim)" }}>
+            {search || ticker
+              ? "No results match your filter."
+              : "No signals have been recorded yet."}
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 stagger">
           {signals.map((signal) => (
-            <div
-              key={signal.id}
-              className="border border-gray-200 dark:border-gray-700 rounded-lg p-4"
-            >
-              <div className="flex items-start justify-between gap-3 mb-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 text-xs font-semibold">
-                    {signal.ticker}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-xs">
-                    {signal.trigger.replace(/_/g, " ")}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-xs">
-                    L{signal.level} {LEVEL_LABELS[signal.level] ?? ""}
-                  </span>
-                </div>
-                <span className="text-xs text-gray-400 whitespace-nowrap">
+            <div key={signal.id} className="signal-card-wrap fade-up">
+            <div className="signal-card" style={{ padding: "16px 16px 16px 20px" }}>
+              {/* Header row */}
+              <div className="flex items-center gap-3 mb-3 flex-wrap">
+                {/* Ticker */}
+                <span
+                  className="font-display text-xl tracking-tight"
+                  style={{ color: "var(--accent-orange)" }}
+                >
+                  {signal.ticker}
+                </span>
+
+                {/* Level badge */}
+                <span className={`pill ${LEVEL_PILL[signal.level] ?? "pill-dim"}`}>
+                  {LEVEL_LABELS[signal.level] ?? `L${signal.level}`}
+                </span>
+
+                {/* Trigger type */}
+                <span
+                  className="font-data text-xs uppercase"
+                  style={{ color: "var(--text-dim)", letterSpacing: "0.04em" }}
+                >
+                  {signal.trigger.replace(/_/g, " ")}
+                </span>
+
+                {/* Date */}
+                <span
+                  className="font-data text-xs ml-auto"
+                  style={{ color: "var(--text-dim)" }}
+                >
                   {formatDate(signal.triggerDate)}
                 </span>
               </div>
-              <h3 className="font-medium text-sm mb-1">{signal.title}</h3>
-              <p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-3">
+
+              {/* Title */}
+              <h3
+                className="text-sm font-medium mb-2"
+                style={{ color: "var(--text-primary)", lineHeight: "1.5" }}
+              >
+                {signal.title}
+              </h3>
+
+              {/* Details */}
+              <p
+                className="text-sm line-clamp-2"
+                style={{ color: "var(--text-secondary)", lineHeight: "1.6" }}
+              >
                 {signal.details}
               </p>
+
+              {/* Event date if different from trigger */}
               {signal.triggerEventDate && signal.triggerEventDate !== signal.triggerDate && (
-                <p className="text-xs text-gray-400 mt-2">
-                  Event date: {formatDate(signal.triggerEventDate)}
-                </p>
+                <div
+                  className="flex items-center gap-2 mt-3 pt-3"
+                  style={{ borderTop: "1px solid var(--border-subtle)" }}
+                >
+                  <span
+                    className="font-data text-xs"
+                    style={{ color: "var(--accent-purple-light)" }}
+                  >
+                    Event {formatDate(signal.triggerEventDate)}
+                  </span>
+                </div>
               )}
+            </div>
             </div>
           ))}
         </div>

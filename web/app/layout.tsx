@@ -1,17 +1,6 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import { ClerkProvider, SignInButton, SignUpButton, Show, UserButton } from "@clerk/nextjs";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "Trump Pump",
@@ -24,25 +13,85 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="en" className="h-full">
       <body className="min-h-full flex flex-col">
         <ClerkProvider>
-          <header className="flex items-center justify-between px-6 py-4 border-b">
-            <span className="text-lg font-semibold">Trump Pump</span>
-            <div className="flex items-center gap-3">
-              <Show when="signed-out">
-                <SignInButton />
-                <SignUpButton />
-              </Show>
-              <Show when="signed-in">
-                <UserButton />
-              </Show>
+          {/* Top gradient line */}
+          <div
+            style={{
+              height: "2px",
+              background: "var(--gradient-horizontal)",
+            }}
+          />
+
+          <header
+            className="sticky top-0 z-50"
+            style={{
+              background: "rgba(8, 8, 12, 0.8)",
+              backdropFilter: "blur(20px) saturate(180%)",
+              borderBottom: "1px solid var(--border-subtle)",
+            }}
+          >
+            <div
+              style={{ maxWidth: "960px" }}
+              className="mx-auto px-6 py-4 flex items-center justify-between"
+            >
+              <div className="flex items-center gap-4">
+                <span className="font-display text-xl gradient-text tracking-tight">
+                  TRUMP PUMP
+                </span>
+                <div className="hidden sm:flex items-center gap-2">
+                  <div className="live-dot" />
+                  <span
+                    className="font-data text-xs uppercase tracking-wider"
+                    style={{ color: "var(--text-dim)" }}
+                  >
+                    Live
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Show when="signed-out">
+                  <div className="flex gap-2">
+                    <div className="btn-ghost" style={{ padding: "6px 14px", fontSize: "12px" }}>
+                      <SignInButton />
+                    </div>
+                    <div className="btn-gradient" style={{ padding: "6px 16px", fontSize: "12px" }}>
+                      <SignUpButton />
+                    </div>
+                  </div>
+                </Show>
+                <Show when="signed-in">
+                  <UserButton />
+                </Show>
+              </div>
             </div>
           </header>
-          <main className="flex-1">{children}</main>
+
+          <main className="flex-1 relative" style={{ zIndex: 1 }}>
+            {children}
+          </main>
+
+          <footer style={{ borderTop: "1px solid var(--border-subtle)" }}>
+            <div
+              style={{ maxWidth: "960px" }}
+              className="mx-auto px-6 py-5 flex items-center justify-between"
+            >
+              <span
+                className="text-xs uppercase tracking-wider font-medium"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Not financial advice
+              </span>
+              <span
+                className="text-xs"
+                style={{ color: "var(--text-muted)" }}
+              >
+                &copy; 2025 Trump Pump
+              </span>
+            </div>
+          </footer>
         </ClerkProvider>
       </body>
     </html>
