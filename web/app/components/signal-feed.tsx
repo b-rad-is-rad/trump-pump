@@ -23,16 +23,26 @@ interface Pagination {
 }
 
 const SORT_OPTIONS = [
-  { value: "trigger_date", label: "Signal Date" },
-  { value: "event_date", label: "Event Date" },
-  { value: "ticker", label: "Ticker" },
+  { value: "trigger_date", label: "SIGNAL DATE" },
+  { value: "event_date", label: "EVENT DATE" },
+  { value: "ticker", label: "TICKER" },
 ] as const;
 
 const LEVEL_LABELS: Record<number, string> = {
-  0: "Feed",
-  1: "Filing",
-  2: "Endorsement",
-  3: "Convergence",
+  0: "FEED",
+  1: "FILING",
+  2: "ENDORSEMENT",
+  3: "CONVERGENCE",
+};
+
+const TRIGGER_ICONS: Record<string, string> = {
+  endorsement: "\u{1F4E2}",
+  stock_purchase: "\u{1F4B0}",
+  stock_sell: "\u{1F4C9}",
+  executive_order: "\u{1F4DC}",
+  tariff_action: "\u{1F6A7}",
+  calendar_event: "\u{1F4C5}",
+  convergence: "\u{1F680}",
 };
 
 function formatDate(iso: string) {
@@ -70,7 +80,6 @@ export default function SignalFeed() {
   const search = useDebounce(searchInput, 300);
   const ticker = useDebounce(tickerInput, 300);
 
-  // Reset to page 1 when filters change
   const prevSearch = useRef(search);
   const prevTicker = useRef(ticker);
   useEffect(() => {
@@ -121,66 +130,69 @@ export default function SignalFeed() {
   }
 
   const paginationControls = pagination && pagination.totalPages > 1 && (
-    <div className="flex items-center justify-between text-sm">
+    <div className="flex items-center justify-between">
       <button
         onClick={() => setPage((p) => Math.max(1, p - 1))}
         disabled={page <= 1}
-        className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        className="btn-retro"
       >
-        Previous
+        {"<< PREV"}
       </button>
-      <span className="text-gray-500 dark:text-gray-400">
-        Page {pagination.page} of {pagination.totalPages} ({pagination.total} signals)
+      <span style={{ color: "var(--text-muted)" }}>
+        [ PAGE {pagination.page} OF {pagination.totalPages} ] ({pagination.total} signals)
       </span>
       <button
         onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
         disabled={page >= pagination.totalPages}
-        className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        className="btn-retro"
       >
-        Next
+        {"NEXT >>"}
       </button>
     </div>
   );
 
   return (
-    <div className="w-full max-w-3xl mx-auto flex flex-col gap-4">
-      {/* Controls */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="flex flex-1 gap-2">
-          <input
-            type="text"
-            value={tickerInput}
-            onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
-            placeholder="Ticker"
-            className="w-20 px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search signals..."
-            className="flex-1 px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-        <div className="flex gap-2 items-center">
-          <select
-            value={sort}
-            onChange={(e) => handleSortChange(e.target.value)}
-            className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {SORT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={toggleOrder}
-            title={order === "desc" ? "Descending" : "Ascending"}
-            className="px-2 py-1.5 rounded border border-gray-300 dark:border-gray-600 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-          >
-            {order === "desc" ? "\u2193" : "\u2191"}
-          </button>
+    <div className="flex flex-col gap-3">
+      {/* Controls panel */}
+      <div className="bevel p-3">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="flex flex-1 gap-2">
+            <input
+              type="text"
+              value={tickerInput}
+              onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
+              placeholder="$TICK"
+              className="input-retro w-24"
+            />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search signals..."
+              className="input-retro flex-1"
+            />
+          </div>
+          <div className="flex gap-2 items-center">
+            <span style={{ color: "var(--text-muted)" }}>SORT:</span>
+            <select
+              value={sort}
+              onChange={(e) => handleSortChange(e.target.value)}
+              className="select-retro"
+            >
+              {SORT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={toggleOrder}
+              title={order === "desc" ? "Descending" : "Ascending"}
+              className="btn-retro"
+            >
+              {order === "desc" ? "\u25BC" : "\u25B2"}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -189,46 +201,77 @@ export default function SignalFeed() {
 
       {/* Content */}
       {loading ? (
-        <div className="text-center py-12 text-gray-500 dark:text-gray-400">Loading...</div>
+        <div className="bevel p-8 text-center">
+          <p className="glow-green text-xl">
+            LOADING SIGNALS<span className="blink">...</span>
+          </p>
+          <p className="text-sm mt-2" style={{ color: "var(--text-muted)" }}>
+            Scanning feeds...
+          </p>
+        </div>
       ) : error ? (
-        <div className="text-center py-12 text-red-500">{error}</div>
+        <div className="bevel p-8 text-center">
+          <p className="glow-red text-xl">!!! ERROR !!!</p>
+          <p className="mt-2" style={{ color: "var(--red-hot)" }}>{error}</p>
+          <p className="text-sm mt-2" style={{ color: "var(--text-muted)" }}>
+            Please try again later.
+          </p>
+        </div>
       ) : signals.length === 0 ? (
-        <div className="text-center py-12 text-gray-500 dark:text-gray-400">
-          <p className="text-lg font-medium">No signals</p>
-          <p className="text-sm mt-1">
-            {search || ticker ? "No results for that filter." : "No signals have been recorded yet."}
+        <div className="bevel p-8 text-center">
+          <p className="text-xl" style={{ color: "var(--gold)" }}>
+            NO SIGNALS DETECTED
+          </p>
+          <div className="hr-retro my-3" />
+          <p style={{ color: "var(--text-muted)" }}>
+            {search || ticker
+              ? "Your search returned 0 results. Try different keywords."
+              : "No signals have been recorded yet."}
+          </p>
+          <p className="text-sm mt-3" style={{ color: "var(--text-muted)" }}>
+            {"\u{1F6A7}"} UNDER CONSTRUCTION {"\u{1F6A7}"}
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           {signals.map((signal) => (
-            <div
-              key={signal.id}
-              className="border border-gray-200 dark:border-gray-700 rounded-lg p-4"
-            >
+            <div key={signal.id} className="signal-card p-3">
+              {/* Top row: badges and date */}
               <div className="flex items-start justify-between gap-3 mb-2">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 text-xs font-semibold">
-                    {signal.ticker}
+                  <span className="badge-ticker">
+                    ${signal.ticker}
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-xs">
-                    {signal.trigger.replace(/_/g, " ")}
+                  <span className="badge-trigger">
+                    {TRIGGER_ICONS[signal.trigger] ?? "\u{1F4CB}"}{" "}
+                    {signal.trigger.replace(/_/g, " ").toUpperCase()}
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-xs">
+                  <span className={`badge-level badge-level-${Math.min(signal.level, 3)}`}>
                     L{signal.level} {LEVEL_LABELS[signal.level] ?? ""}
                   </span>
                 </div>
-                <span className="text-xs text-gray-400 whitespace-nowrap">
+                <span className="whitespace-nowrap text-sm" style={{ color: "var(--text-muted)" }}>
                   {formatDate(signal.triggerDate)}
                 </span>
               </div>
-              <h3 className="font-medium text-sm mb-1">{signal.title}</h3>
-              <p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-3">
+
+              {/* Title */}
+              <h3 className="mb-1" style={{ color: "var(--text-primary)" }}>
+                {signal.title}
+              </h3>
+
+              {/* Details */}
+              <p
+                className="text-sm line-clamp-3"
+                style={{ color: "var(--text-muted)" }}
+              >
                 {signal.details}
               </p>
+
+              {/* Event date if different */}
               {signal.triggerEventDate && signal.triggerEventDate !== signal.triggerDate && (
-                <p className="text-xs text-gray-400 mt-2">
-                  Event date: {formatDate(signal.triggerEventDate)}
+                <p className="text-sm mt-2" style={{ color: "var(--cyan)" }}>
+                  EVENT: {formatDate(signal.triggerEventDate)}
                 </p>
               )}
             </div>
