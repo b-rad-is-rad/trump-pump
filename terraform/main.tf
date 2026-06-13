@@ -74,6 +74,12 @@ data "aws_iam_policy_document" "lambda_permissions" {
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]
     resources = [aws_dynamodb_table.events.arn]
   }
+
+  # SQS - send signal gen messages
+  statement {
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.signal_gen.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "lambda" {
@@ -124,6 +130,12 @@ data "aws_iam_policy_document" "filing_processor_permissions" {
   statement {
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]
     resources = [aws_dynamodb_table.events.arn]
+  }
+
+  # SQS - send signal gen messages
+  statement {
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.signal_gen.arn]
   }
 }
 
@@ -182,8 +194,9 @@ resource "aws_lambda_function" "scanner" {
 
   environment {
     variables = {
-      EVENTS_TABLE = aws_dynamodb_table.events.name
-      NODE_OPTIONS = "--no-deprecation"
+      EVENTS_TABLE      = aws_dynamodb_table.events.name
+      SIGNAL_QUEUE_URL  = aws_sqs_queue.signal_gen.url
+      NODE_OPTIONS      = "--no-deprecation"
     }
   }
 }
@@ -208,8 +221,9 @@ resource "aws_lambda_function" "filing_processor" {
 
   environment {
     variables = {
-      EVENTS_TABLE  = aws_dynamodb_table.events.name
-      NODE_OPTIONS  = "--no-deprecation"
+      EVENTS_TABLE      = aws_dynamodb_table.events.name
+      SIGNAL_QUEUE_URL  = aws_sqs_queue.signal_gen.url
+      NODE_OPTIONS      = "--no-deprecation"
     }
   }
 }
@@ -278,6 +292,12 @@ data "aws_iam_policy_document" "news_scanner_permissions" {
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]
     resources = [aws_dynamodb_table.events.arn]
   }
+
+  # SQS - send signal gen messages
+  statement {
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.signal_gen.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "news_scanner" {
@@ -299,8 +319,9 @@ resource "aws_lambda_function" "news_scanner" {
 
   environment {
     variables = {
-      TABLE_NAME   = aws_dynamodb_table.events.name
-      NODE_OPTIONS = "--no-deprecation"
+      TABLE_NAME        = aws_dynamodb_table.events.name
+      SIGNAL_QUEUE_URL  = aws_sqs_queue.signal_gen.url
+      NODE_OPTIONS      = "--no-deprecation"
     }
   }
 }
@@ -327,6 +348,18 @@ resource "aws_dynamodb_table" "events" {
     name = "sort_key"
     type = "S"
   }
+
+  attribute {
+    name = "event_date"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name            = "ticker-event-date-index"
+    hash_key        = "ticker"
+    range_key       = "event_date"
+    projection_type = "ALL"
+  }
 }
 
 # --- EventBridge (News Scanner Schedule) ---
@@ -349,6 +382,105 @@ resource "aws_lambda_permission" "news_scanner_eventbridge" {
   function_name = aws_lambda_function.news_scanner.function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.news_scanner_schedule.arn
+}
+
+# --- SQS Queue for Signal Generation ---
+
+resource "aws_sqs_queue" "signal_gen_dlq" {
+  name                      = "trump-pump-signal-gen-dlq"
+  message_retention_seconds = 1209600 # 14 days
+}
+
+resource "aws_sqs_queue" "signal_gen" {
+  name                       = "trump-pump-signal-gen"
+  visibility_timeout_seconds = 120
+  message_retention_seconds  = 86400 # 1 day
+
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.signal_gen_dlq.arn
+    maxReceiveCount     = 3
+  })
+}
+
+# --- Signal Emitter Lambda ---
+
+resource "aws_iam_role" "signal_emitter" {
+  name               = "trump-pump-signal-emitter-role"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+data "aws_iam_policy_document" "signal_emitter_permissions" {
+  # CloudWatch Logs
+  statement {
+    actions   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["arn:aws:logs:*:*:*"]
+  }
+
+  # SSM - read secrets (Pushover keys, etc.)
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.aws_region}:*:parameter/trump-pump/*"]
+  }
+
+  # KMS decrypt for SecureString params
+  statement {
+    actions   = ["kms:Decrypt"]
+    resources = ["*"]
+  }
+
+  # DynamoDB - query events via GSI
+  statement {
+    actions   = ["dynamodb:GetItem", "dynamodb:Query"]
+    resources = [
+      aws_dynamodb_table.events.arn,
+      "${aws_dynamodb_table.events.arn}/index/*",
+    ]
+  }
+
+  # SQS - receive/delete messages
+  statement {
+    actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
+    resources = [aws_sqs_queue.signal_gen.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "signal_emitter" {
+  name   = "trump-pump-signal-emitter-policy"
+  role   = aws_iam_role.signal_emitter.id
+  policy = data.aws_iam_policy_document.signal_emitter_permissions.json
+}
+
+resource "aws_lambda_function" "signal_emitter" {
+  function_name = "trump-pump-signal-emitter"
+  role          = aws_iam_role.signal_emitter.arn
+  handler       = "handler.handler"
+  runtime       = "nodejs22.x"
+  timeout       = 60
+  memory_size   = 256
+
+  filename         = "${path.module}/signal-emitter.zip"
+  source_code_hash = filebase64sha256("${path.module}/signal-emitter.zip")
+
+  environment {
+    variables = {
+      EVENTS_TABLE       = aws_dynamodb_table.events.name
+      EVENTS_DATE_INDEX  = "ticker-event-date-index"
+      NODE_OPTIONS       = "--no-deprecation"
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_group" "signal_emitter" {
+  name              = "/aws/lambda/${aws_lambda_function.signal_emitter.function_name}"
+  retention_in_days = 7
+}
+
+# SQS -> Lambda trigger
+resource "aws_lambda_event_source_mapping" "signal_emitter_sqs" {
+  event_source_arn = aws_sqs_queue.signal_gen.arn
+  function_name    = aws_lambda_function.signal_emitter.arn
+  batch_size       = 10
+  enabled          = true
 }
 
 # --- Outputs ---
@@ -375,4 +507,12 @@ output "news_scanner_function_name" {
 
 output "events_table_name" {
   value = aws_dynamodb_table.events.name
+}
+
+output "signal_queue_url" {
+  value = aws_sqs_queue.signal_gen.url
+}
+
+output "signal_emitter_function_name" {
+  value = aws_lambda_function.signal_emitter.function_name
 }

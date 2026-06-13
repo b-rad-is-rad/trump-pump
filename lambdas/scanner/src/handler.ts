@@ -1,6 +1,7 @@
 import { getSSMParam, putSSMParam } from "../../shared/ssm";
 import { initAnthropic } from "../../shared/anthropic";
 import { writeEventIfNew } from "../../shared/events";
+import { sendSignalGenMessage } from "../../shared/sqs";
 
 const RSS_URL = "https://www.trumpstruth.org/feed";
 const SSM_PREFIX = "/trump-pump";
@@ -15,7 +16,7 @@ interface TruthPost {
 
 interface StockSentiment {
   isSignal: boolean;
-  category: "company" | "macro" | null;
+  eventTypes: string[];
   ticker: string | null;
   rating: number;
   reasoning: string;
@@ -61,16 +62,19 @@ async function analyzePost(post: TruthPost): Promise<StockSentiment> {
         role: "user",
         content: `Analyze this Truth Social post by Donald Trump for bullish stock signals.
 
-There are two types of signals:
-1. COMPANY — a positive endorsement of a specific publicly traded company. Use the company's real ticker symbol.
-2. MACRO — a statement that is broadly bullish for the US stock market (e.g., peace deals, de-escalation, tariff reductions, trade deals, lower interest rates, deregulation). Use ticker "SPY" for these.
+Event types (return ALL that apply):
+- "endorsement" — positive praise or endorsement of a specific publicly traded company
+- "visit" — announcement or mention of visiting a company, meeting with its CEO/leadership, or touring its facilities
+- "macro_bullish" — a statement or action that is broadly bullish for the US stock market (e.g., peace deals, de-escalation, tariff reductions, trade deals, lower interest rates, deregulation). Use ticker "SPY" for these.
+
+A post can match multiple event types (e.g., visiting a company AND endorsing it).
 
 Post: "${post.text}"
 
 Respond in JSON only (no markdown, no code fences):
 {
   "isSignal": boolean,
-  "category": "company" or "macro" or null,
+  "eventTypes": ["endorsement", "visit", "macro_bullish"],
   "ticker": "SYMBOL" or null,
   "rating": 1-3,
   "reasoning": "brief explanation",
@@ -82,7 +86,7 @@ Rating scale (based on strength of Trump's statement):
 2 = Strong, emphatic statement with clear conviction
 3 = Major announcement or decisive action taken (e.g., deal signed, strikes cancelled, executive order issued)
 
-If the post contains no bullish signal for either a company or the broader market, set isSignal to false, category to null, ticker to null, and rating to 0.
+If the post contains no bullish signal, set isSignal to false, eventTypes to [], ticker to null, and rating to 0.
 
 Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ). For broad market signals, always use "SPY".`,
       },
@@ -95,7 +99,7 @@ Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ)
   try {
     return JSON.parse(text);
   } catch {
-    return { isSignal: false, category: null, ticker: null, rating: 0, reasoning: "Failed to parse AI response", quote: "" };
+    return { isSignal: false, eventTypes: [], ticker: null, rating: 0, reasoning: "Failed to parse AI response", quote: "" };
   }
 }
 
@@ -218,7 +222,7 @@ export async function handler(): Promise<void> {
     console.log(`TEST MODE: Sending test alert for post ${post.id}: ${post.text.substring(0, 80)}...`);
     const testSentiment: StockSentiment = {
       isSignal: true,
-      category: "company",
+      eventTypes: ["endorsement"],
       ticker: "AAPL",
       rating: 1,
       reasoning: "Test mode - E2E testing. Test stock price is always for $AAPL. Test URL is always Trump's latest unhinged tweet.",
@@ -257,29 +261,41 @@ export async function handler(): Promise<void> {
     console.log(`Analyzing post ${post.id}: ${post.text.substring(0, 80)}...`);
 
     const sentiment = await analyzePost(post);
-    console.log(`Result: signal=${sentiment.isSignal}, category=${sentiment.category}, ticker=${sentiment.ticker}, rating=${sentiment.rating}`);
+    console.log(`Result: signal=${sentiment.isSignal}, eventTypes=${sentiment.eventTypes}, ticker=${sentiment.ticker}, rating=${sentiment.rating}`);
 
-    if (sentiment.isSignal && sentiment.ticker) {
+    if (sentiment.isSignal && sentiment.ticker && sentiment.eventTypes.length > 0) {
       await sendAlert(post, sentiment);
 
       const eventDate = new Date(post.pubDate).toISOString().split("T")[0];
-      const eventType = sentiment.category === "macro" ? "macro_bullish" : "endorsement";
-      const sortKey = `${eventType}#${eventDate}`;
-      const created = await writeEventIfNew(EVENTS_TABLE, sentiment.ticker, sortKey, eventType, eventDate, {
-        source: "truth-social",
-        category: sentiment.category,
-        rating: sentiment.rating,
-        reasoning: sentiment.reasoning,
-        quote: sentiment.quote,
-        post_url: post.url,
-      });
+      for (const eventType of sentiment.eventTypes) {
+        const sortKey = `${eventType}#${eventDate}`;
+        const created = await writeEventIfNew(EVENTS_TABLE, sentiment.ticker, sortKey, eventType, eventDate, {
+          source: "truth-social",
+          rating: sentiment.rating,
+          reasoning: sentiment.reasoning,
+          quote: sentiment.quote,
+          post_url: post.url,
+        });
 
-      if (created) {
-        console.log(`Event created: ${sentiment.ticker} ${sortKey}`);
-      } else {
-        console.log(`Event already exists: ${sentiment.ticker} ${sortKey}`);
+        if (created) {
+          console.log(`Event created: ${sentiment.ticker} ${sortKey}`);
+        } else {
+          console.log(`Event already exists: ${sentiment.ticker} ${sortKey}`);
+        }
       }
 
+      const isMacro = sentiment.eventTypes.includes("macro_bullish");
+      await sendSignalGenMessage(
+        sentiment.ticker,
+        isMacro
+          ? {
+              reasoning: sentiment.reasoning,
+              quote: sentiment.quote,
+              event_date: eventDate,
+              source: "truth-social",
+            }
+          : undefined
+      );
       console.log(`Alert sent for $${sentiment.ticker}`);
       alertsSent++;
     }

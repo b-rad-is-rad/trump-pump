@@ -4,6 +4,7 @@ import pdfParse from "pdf-parse/lib/pdf-parse.js";
 import { getSSMParam } from "../../shared/ssm";
 import { initAnthropic } from "../../shared/anthropic";
 import { writeEvent } from "../../shared/events";
+import { sendSignalGenMessage } from "../../shared/sqs";
 
 const SSM_PREFIX = "/trump-pump";
 const EVENTS_TABLE = process.env.EVENTS_TABLE || "trump-pump-events";
@@ -228,6 +229,53 @@ async function enrichWithPrices(trades: FilingTrade[]): Promise<FilingTrade[]> {
   return trades;
 }
 
+function formatAmount(min: number): string {
+  if (min >= 25_000_001) return "$25M+";
+  if (min >= 5_000_001) return "$5M+";
+  if (min >= 1_000_001) return "$1M+";
+  return "$500K+";
+}
+
+async function sendFilingAlert(
+  fileDate: string,
+  totalTrades: number,
+  totalPurchases: number,
+  totalSales: number,
+  tickers: string[]
+): Promise<void> {
+  const groupKey = await getSSMParam(`${SSM_PREFIX}/pushover-group-key`, true);
+  const apiToken = await getSSMParam(`${SSM_PREFIX}/pushover-api-token`, true);
+  if (!groupKey || !apiToken) {
+    console.log("Pushover credentials not found, skipping filing alert");
+    return;
+  }
+
+  const message = [
+    `${totalPurchases} purchase(s), ${totalSales} sale(s)`,
+    ``,
+    `Tickers: ${tickers.join(", ")}`,
+  ].join("\n");
+
+  const response = await fetch("https://api.pushover.net/1/messages.json", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      token: apiToken,
+      user: groupKey,
+      title: `278-T Filing (${fileDate}) — ${totalTrades} trades`,
+      message,
+      priority: 0,
+      sound: "persistent",
+    }),
+  });
+
+  if (!response.ok) {
+    console.error(`Pushover alert failed: ${response.status} ${await response.text()}`);
+  } else {
+    console.log("Filing alert sent via Pushover");
+  }
+}
+
 async function writeEvents(trades: FilingTrade[]): Promise<void> {
   for (const trade of trades) {
     const eventType = trade.type === "purchase" ? "stock_purchase" : "stock_sell";
@@ -265,6 +313,17 @@ async function processSingleFiling(bucket: string, key: string, fileDate: string
   // Step 4: Write events to DynamoDB
   console.log("Writing events to DynamoDB...");
   await writeEvents(enrichedTrades);
+
+  // Step 5: Send Pushover notification summarizing the filing
+  const tickers = [...new Set(enrichedTrades.map((t) => t.ticker))];
+  const purchases = enrichedTrades.filter((t) => t.type === "purchase");
+  const sales = enrichedTrades.filter((t) => t.type !== "purchase");
+  await sendFilingAlert(fileDate, enrichedTrades.length, purchases.length, sales.length, tickers);
+
+  // Step 6: Send signal gen messages for each ticker in the filing
+  for (const ticker of tickers) {
+    await sendSignalGenMessage(ticker);
+  }
 
   console.log(`Done. Processed ${enrichedTrades.length} trades from ${key}.`);
   return enrichedTrades;
