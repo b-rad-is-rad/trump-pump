@@ -35,6 +35,15 @@ interface EventRecord {
   event_details: Record<string, unknown>;
 }
 
+interface SourceEvent {
+  type: string;
+  date: string;
+  summary: string;
+  source: string;
+  url: string | null;
+  price: number | null;
+}
+
 interface SignalResult {
   level: number;
   trigger: string;
@@ -43,6 +52,8 @@ interface SignalResult {
   triggerDate: string;
   triggerEventDate: string;
   sourceEventKeys: string[];
+  sourceEvents: SourceEvent[];
+  companyName: string | null;
 }
 
 // --- Event Fetching ---
@@ -176,6 +187,12 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     .reverse()[0] ?? events[0].event_date;
 
   const sourceEventKeys = allRelevant.map((e) => `${e.ticker}#${e.sort_key}`);
+  const sourceEvents = allRelevant.map(buildSourceEvent);
+
+  // Extract company name from any event that has it
+  const companyName = allRelevant
+    .map((e) => e.event_details.company_name ?? e.event_details.description)
+    .find((n) => n != null) as string | null ?? null;
 
   return {
     level,
@@ -185,6 +202,56 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     triggerDate: latestDate,
     triggerEventDate: latestDate,
     sourceEventKeys,
+    sourceEvents,
+    companyName,
+  };
+}
+
+function buildSourceEvent(event: EventRecord): SourceEvent {
+  const d = event.event_details;
+  const source = String(d.source ?? d.source_feed ?? "unknown");
+
+  // Determine URL
+  const url = (d.post_url ?? d.article_url ?? null) as string | null;
+
+  // Build summary based on event type
+  let summary: string;
+  switch (event.event_type) {
+    case "stock_purchase": {
+      const min = Number(d.amount_range_min ?? 0);
+      const max = Number(d.amount_range_max ?? 0);
+      summary = `Stock purchase: ${formatAmount((min + max) / 2)}`;
+      if (d.description) summary += ` — ${d.description}`;
+      break;
+    }
+    case "stock_sell": {
+      const min = Number(d.amount_range_min ?? 0);
+      const max = Number(d.amount_range_max ?? 0);
+      summary = `Stock sale: ${formatAmount((min + max) / 2)}`;
+      if (d.description) summary += ` — ${d.description}`;
+      break;
+    }
+    case "endorsement":
+      summary = String(d.reasoning ?? d.article_title ?? "Endorsement");
+      break;
+    case "visit":
+      summary = String(d.reasoning ?? d.article_title ?? "Visit");
+      break;
+    default:
+      summary = String(d.reasoning ?? d.article_title ?? event.event_type);
+  }
+
+  const price = d.ticker_price_on_transaction_date != null
+    ? Number(d.ticker_price_on_transaction_date)
+    : null;
+
+  return {
+    type: event.event_type,
+    date: event.event_date,
+    summary,
+    source,
+    url,
+    price,
   };
 }
 
@@ -216,12 +283,12 @@ async function upsertSignal(
   databaseUrl: string,
   ticker: string,
   signal: SignalResult
-): Promise<{ isNew: boolean; upgraded: boolean }> {
+): Promise<{ isNew: boolean; upgraded: boolean; updated: boolean }> {
   const sql = neon(databaseUrl);
 
   // Check for existing signal with same ticker + trigger + date
   const existing = await sql`
-    SELECT id, level FROM signals
+    SELECT id, level, source_events, company_name FROM signals
     WHERE ticker = ${ticker}
       AND trigger = ${signal.trigger}
       AND trigger_date::date = ${signal.triggerDate}::date
@@ -231,24 +298,28 @@ async function upsertSignal(
 
   if (existing.length > 0) {
     const prev = existing[0];
-    if (signal.level > Number(prev.level)) {
-      // Upgrade existing signal
+    const levelUpgrade = signal.level > Number(prev.level);
+    const needsBackfill = !prev.source_events || (!prev.company_name && signal.companyName);
+
+    if (levelUpgrade || needsBackfill) {
       await sql`
         UPDATE signals
-        SET level = ${signal.level},
+        SET level = ${Math.max(signal.level, Number(prev.level))},
             title = ${signal.title},
             details = ${signal.details},
-            source_event_keys = ${JSON.stringify(signal.sourceEventKeys)}
+            source_event_keys = ${JSON.stringify(signal.sourceEventKeys)},
+            source_events = ${JSON.stringify(signal.sourceEvents)},
+            company_name = COALESCE(${signal.companyName}, company_name)
         WHERE id = ${prev.id}
       `;
-      return { isNew: false, upgraded: true };
+      return { isNew: false, upgraded: levelUpgrade, updated: needsBackfill && !levelUpgrade };
     }
-    return { isNew: false, upgraded: false };
+    return { isNew: false, upgraded: false, updated: false };
   }
 
   // Insert new signal
   await sql`
-    INSERT INTO signals (ticker, trigger, trigger_date, title, details, level, trigger_event_date, source_event_keys)
+    INSERT INTO signals (ticker, trigger, trigger_date, title, details, level, trigger_event_date, source_event_keys, source_events, company_name)
     VALUES (
       ${ticker},
       ${signal.trigger},
@@ -257,10 +328,12 @@ async function upsertSignal(
       ${signal.details},
       ${signal.level},
       ${signal.triggerEventDate},
-      ${JSON.stringify(signal.sourceEventKeys)}
+      ${JSON.stringify(signal.sourceEventKeys)},
+      ${JSON.stringify(signal.sourceEvents)},
+      ${signal.companyName}
     )
   `;
-  return { isNew: true, upgraded: false };
+  return { isNew: true, upgraded: false, updated: false };
 }
 
 // --- Pushover ---
@@ -320,12 +393,15 @@ async function evaluateSignal(ticker: string, databaseUrl: string): Promise<void
   console.log(`${ticker}: signal level ${signal.level} — ${signal.trigger}`);
 
   // Upsert to Neon
-  const { isNew, upgraded } = await upsertSignal(databaseUrl, ticker, signal);
+  const { isNew, upgraded, updated } = await upsertSignal(databaseUrl, ticker, signal);
 
   if (isNew) {
     console.log(`${ticker}: new signal created`);
   } else if (upgraded) {
     console.log(`${ticker}: signal upgraded to L${signal.level}`);
+  } else if (updated) {
+    console.log(`${ticker}: signal updated (events backfilled)`);
+    return;
   } else {
     console.log(`${ticker}: signal unchanged, skipping notification`);
     return;
@@ -346,16 +422,25 @@ async function emitMacroSignal(macro: MacroDetails, databaseUrl: string): Promis
     triggerDate: macro.event_date,
     triggerEventDate: macro.event_date,
     sourceEventKeys: [`SPY#macro_bullish#${macro.event_date}`],
+    sourceEvents: [{
+      type: "macro_bullish",
+      date: macro.event_date,
+      summary: macro.reasoning,
+      source: macro.source,
+      url: null,
+      price: null,
+    }],
+    companyName: null,
   };
 
-  const { isNew, upgraded } = await upsertSignal(databaseUrl, "SPY", signal);
+  const { isNew, upgraded, updated } = await upsertSignal(databaseUrl, "SPY", signal);
 
   if (isNew) {
     console.log("SPY: new macro signal created");
   } else if (upgraded) {
     console.log("SPY: macro signal upgraded");
   } else {
-    console.log("SPY: macro signal unchanged, skipping");
+    console.log(`SPY: macro signal unchanged${updated ? " (events backfilled)" : ""}, skipping`);
     return;
   }
 }

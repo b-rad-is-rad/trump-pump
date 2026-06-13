@@ -76,6 +76,7 @@ Respond in JSON only (no markdown, no code fences):
   "isSignal": boolean,
   "eventTypes": ["endorsement", "visit", "macro_bullish"],
   "ticker": "SYMBOL" or null,
+  "companyName": "Full Company Name" or null,
   "rating": 1-3,
   "reasoning": "brief explanation",
   "quote": "the key phrase from the post"
@@ -273,6 +274,7 @@ export async function handler(): Promise<void> {
           reasoning: sentiment.reasoning,
           quote: sentiment.quote,
           post_url: post.url,
+          company_name: sentiment.companyName ?? null,
         });
 
         if (created) {

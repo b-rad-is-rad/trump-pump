@@ -82,16 +82,15 @@ export default function Home() {
           <div className="flex items-end justify-between mb-6 fade-up">
             <div>
               <h1
-                className="font-display text-3xl md:text-4xl"
-                style={{ color: "var(--text-primary)" }}
+                className="font-display text-3xl md:text-4xl gradient-text"
               >
-                Signal Feed
+                Pump Watch
               </h1>
               <p
-                className="font-data text-xs uppercase tracking-wider mt-2"
-                style={{ color: "var(--text-dim)" }}
+                className="text-sm mt-2"
+                style={{ color: "var(--text-dim)", fontStyle: "italic" }}
               >
-                Endorsements &middot; Filings &middot; Convergence
+                The Art of the Pump
               </p>
             </div>
             <div className="flex items-center gap-2">
