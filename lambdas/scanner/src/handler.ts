@@ -264,8 +264,6 @@ export async function handler(): Promise<void> {
     console.log(`Result: signal=${sentiment.isSignal}, eventTypes=${sentiment.eventTypes}, ticker=${sentiment.ticker}, rating=${sentiment.rating}`);
 
     if (sentiment.isSignal && sentiment.ticker && sentiment.eventTypes.length > 0) {
-      await sendAlert(post, sentiment);
-
       const eventDate = new Date(post.pubDate).toISOString().split("T")[0];
       for (const eventType of sentiment.eventTypes) {
         const sortKey = `${eventType}#${eventDate}`;
@@ -296,7 +294,7 @@ export async function handler(): Promise<void> {
             }
           : undefined
       );
-      console.log(`Alert sent for $${sentiment.ticker}`);
+      console.log(`Signal queued for $${sentiment.ticker}`);
       alertsSent++;
     }
   }
