@@ -28,18 +28,19 @@ const SORT_OPTIONS = [
   { value: "ticker", label: "Ticker" },
 ] as const;
 
-const LEVEL_LABELS: Record<number, string> = {
-  0: "Feed",
-  1: "Filing",
-  2: "Endorsement",
-  3: "Convergence",
+const LEVEL_PILL: Record<number, string> = {
+  1: "pill-dim",
+  2: "pill-orange",
+  3: "pill-purple",
+  4: "pill-green",
 };
 
-const LEVEL_PILL: Record<number, string> = {
-  0: "pill-dim",
-  1: "pill-purple",
-  2: "pill-orange",
-  3: "pill-green",
+const TRIGGER_LABELS: Record<string, string> = {
+  convergence: "Convergence",
+  stock_purchase: "Stock Purchase",
+  endorsement: "Endorsement",
+  visit: "Visit",
+  macro_bullish: "Macro Bullish",
 };
 
 function formatDate(iso: string) {
@@ -73,6 +74,7 @@ export default function SignalFeed() {
   const [order, setOrder] = useState<"desc" | "asc">("desc");
   const [searchInput, setSearchInput] = useState("");
   const [tickerInput, setTickerInput] = useState("");
+  const [level, setLevel] = useState("");
 
   const search = useDebounce(searchInput, 300);
   const ticker = useDebounce(tickerInput, 300);
@@ -98,6 +100,7 @@ export default function SignalFeed() {
     });
     if (search) params.set("q", search);
     if (ticker) params.set("ticker", ticker);
+    if (level) params.set("level", level);
 
     try {
       const res = await fetch(`/api/signals?${params}`);
@@ -110,7 +113,7 @@ export default function SignalFeed() {
     } finally {
       setLoading(false);
     }
-  }, [page, sort, order, search, ticker]);
+  }, [page, sort, order, search, ticker, level]);
 
   useEffect(() => {
     fetchSignals();
@@ -189,6 +192,23 @@ export default function SignalFeed() {
             </div>
             <div className="flex gap-2 items-center">
               <select
+                value={level}
+                onChange={(e) => { setLevel(e.target.value); setPage(1); }}
+                className="input-field"
+                style={{
+                  cursor: "pointer",
+                  fontSize: "12px",
+                  width: "70px",
+                  color: level ? "var(--accent-orange)" : "var(--text-secondary)",
+                }}
+              >
+                <option value="">Level</option>
+                <option value="1">L1</option>
+                <option value="2">L2</option>
+                <option value="3">L3</option>
+                <option value="4">L4</option>
+              </select>
+              <select
                 value={sort}
                 onChange={(e) => handleSortChange(e.target.value)}
                 className="input-field"
@@ -216,6 +236,27 @@ export default function SignalFeed() {
               >
                 {order === "desc" ? "\u2193" : "\u2191"}
               </button>
+              {(searchInput || tickerInput || level || sort !== "trigger_date" || order !== "desc") && (
+                <button
+                  onClick={() => {
+                    setSearchInput("");
+                    setTickerInput("");
+                    setLevel("");
+                    setSort("trigger_date");
+                    setOrder("desc");
+                    setPage(1);
+                  }}
+                  title="Reset filters"
+                  className="btn-ghost font-data"
+                  style={{
+                    padding: "8px 12px",
+                    fontSize: "12px",
+                    color: "var(--text-dim)",
+                  }}
+                >
+                  ✕
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -279,15 +320,12 @@ export default function SignalFeed() {
 
                 {/* Level badge */}
                 <span className={`pill ${LEVEL_PILL[signal.level] ?? "pill-dim"}`}>
-                  {LEVEL_LABELS[signal.level] ?? `L${signal.level}`}
+                  L{signal.level}
                 </span>
 
                 {/* Trigger type */}
-                <span
-                  className="font-data text-xs uppercase"
-                  style={{ color: "var(--text-dim)", letterSpacing: "0.04em" }}
-                >
-                  {signal.trigger.replace(/_/g, " ")}
+                <span className="pill pill-dim">
+                  {TRIGGER_LABELS[signal.trigger] ?? signal.trigger.replace(/_/g, " ")}
                 </span>
 
                 {/* Date */}

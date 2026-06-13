@@ -55,6 +55,8 @@
         "dynamodb:DeleteTable",
         "dynamodb:DescribeTable",
         "dynamodb:UpdateTable",
+        "dynamodb:Query",
+        "dynamodb:PutItem",
         "dynamodb:DescribeContinuousBackups",
         "dynamodb:DescribeTimeToLive",
         "dynamodb:ListTagsOfResource",
@@ -74,6 +76,7 @@
         "sqs:DeleteQueue",
         "sqs:GetQueueAttributes",
         "sqs:SetQueueAttributes",
+        "sqs:SendMessage",
         "sqs:ListQueueTags",
         "sqs:TagQueue",
         "sqs:UntagQueue"
