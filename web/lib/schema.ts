@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, text, integer, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, varchar, text, integer, timestamp, index, jsonb } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const signals = pgTable(
@@ -13,6 +13,8 @@ export const signals = pgTable(
     level: integer("level").notNull().default(0), // 0=feed only, 1=filing summary, 2=endorsement, 3=convergence
     triggerEventDate: timestamp("trigger_event_date", { withTimezone: true }).notNull(), // actual event date (disclosure date, file date, endorsement date, etc.)
     sourceEventKeys: text("source_event_keys"), // JSON array of DynamoDB keys that generated this signal
+    sourceEvents: jsonb("source_events"), // Structured array of event details for UI rendering
+    companyName: varchar("company_name", { length: 200 }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

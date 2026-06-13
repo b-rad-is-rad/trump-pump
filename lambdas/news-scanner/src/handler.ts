@@ -36,6 +36,7 @@ interface Article {
   description: string;
   pubDate: string;
   feedId: string;
+  url: string;
 }
 
 interface HaikuResult {
@@ -68,9 +69,11 @@ function parseArticles(xml: string, feedId: string): Article[] {
       item.match(/<description>(.*?)<\/description>/s)?.[1] ??
       "";
     const pubDate = item.match(/<pubDate>(.*?)<\/pubDate>/s)?.[1] ?? "";
+    const url =
+      item.match(/<link>(.*?)<\/link>/s)?.[1]?.trim() ?? guid;
 
     if (guid && title) {
-      articles.push({ guid, title, description, pubDate, feedId });
+      articles.push({ guid, title, description, pubDate, feedId, url });
     }
   }
 
@@ -255,6 +258,7 @@ export async function handler(): Promise<void> {
           ...result,
           source_feed: feed.id,
           article_title: article.title,
+          article_url: article.url,
         });
 
         console.log(`  -> Created event: ${result.ticker} ${sortKey} (rating: ${result.signal_rating})`);

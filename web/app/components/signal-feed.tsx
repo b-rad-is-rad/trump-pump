@@ -2,6 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+interface SourceEvent {
+  type: string;
+  date: string;
+  summary: string;
+  source: string;
+  url: string | null;
+  price: number | null;
+}
+
+interface PriceData {
+  price: number;
+  change: number;
+  changePercent: number;
+}
+
 interface Signal {
   id: number;
   ticker: string;
@@ -12,6 +27,8 @@ interface Signal {
   details: string;
   level: number;
   sourceEventKeys: string | null;
+  sourceEvents: SourceEvent[] | null;
+  companyName: string | null;
   createdAt: string;
 }
 
@@ -38,9 +55,18 @@ const LEVEL_PILL: Record<number, string> = {
 const TRIGGER_LABELS: Record<string, string> = {
   convergence: "Convergence",
   stock_purchase: "Stock Purchase",
+  stock_sell: "Stock Sale",
   endorsement: "Endorsement",
   visit: "Visit",
   macro_bullish: "Macro Bullish",
+};
+
+const EVENT_TYPE_ICONS: Record<string, string> = {
+  stock_purchase: "\u25B2", // ▲
+  stock_sell: "\u25BC",     // ▼
+  endorsement: "\u2605",    // ★
+  visit: "\u2302",          // ⌂
+  macro_bullish: "\u2197",  // ↗
 };
 
 function formatDate(iso: string) {
@@ -63,11 +89,157 @@ function useDebounce<T>(value: T, delay: number): T {
   return debounced;
 }
 
+function EventTimeline({ events }: { events: SourceEvent[] }) {
+  // Sort events by date descending
+  const sorted = [...events].sort((a, b) => b.date.localeCompare(a.date));
+
+  return (
+    <div
+      className="flex flex-col gap-0 mt-3 pt-3"
+      style={{ borderTop: "1px solid var(--border-subtle)" }}
+    >
+      <div
+        className="font-data text-xs uppercase tracking-wider mb-2"
+        style={{ color: "var(--text-dim)", fontSize: "10px" }}
+      >
+        Event History
+      </div>
+      {sorted.map((event, i) => (
+        <div
+          key={i}
+          className="flex items-start gap-3"
+          style={{ padding: "6px 0", position: "relative" }}
+        >
+          {/* Timeline connector */}
+          {i < sorted.length - 1 && (
+            <div
+              style={{
+                position: "absolute",
+                left: "9px",
+                top: "22px",
+                bottom: "-6px",
+                width: "1px",
+                background: "var(--border)",
+              }}
+            />
+          )}
+          {/* Icon dot */}
+          <div
+            className="flex items-center justify-center flex-shrink-0"
+            style={{
+              width: "20px",
+              height: "20px",
+              borderRadius: "50%",
+              background: event.type === "stock_purchase" || event.type === "stock_sell"
+                ? "rgba(46, 213, 115, 0.12)"
+                : event.type === "endorsement"
+                ? "rgba(255, 107, 44, 0.12)"
+                : event.type === "visit"
+                ? "rgba(139, 92, 246, 0.12)"
+                : "rgba(90, 90, 120, 0.12)",
+              fontSize: "10px",
+              color: event.type === "stock_purchase" || event.type === "stock_sell"
+                ? "var(--green)"
+                : event.type === "endorsement"
+                ? "var(--accent-orange-light)"
+                : event.type === "visit"
+                ? "var(--accent-purple-light)"
+                : "var(--text-secondary)",
+              lineHeight: 1,
+            }}
+          >
+            {EVENT_TYPE_ICONS[event.type] ?? "\u2022"}
+          </div>
+          {/* Content */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className="font-data"
+                style={{
+                  fontSize: "11px",
+                  color: "var(--text-secondary)",
+                  fontWeight: 600,
+                }}
+              >
+                {formatDate(event.date)}
+              </span>
+              <span
+                className={`pill ${
+                  event.type === "stock_purchase" || event.type === "stock_sell"
+                    ? "pill-green"
+                    : event.type === "endorsement"
+                    ? "pill-orange"
+                    : event.type === "visit"
+                    ? "pill-purple"
+                    : "pill-dim"
+                }`}
+                style={{
+                  padding: "2px 8px",
+                  fontSize: "9px",
+                }}
+              >
+                {TRIGGER_LABELS[event.type] ?? event.type.replace(/_/g, " ")}
+              </span>
+            </div>
+            <p
+              className="text-sm mt-1"
+              style={{
+                color: "var(--text-secondary)",
+                lineHeight: "1.5",
+              }}
+            >
+              {event.summary}
+            </p>
+            {event.url && (
+              <a
+                href={event.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-data"
+                style={{
+                  fontSize: "10px",
+                  color: "var(--accent-purple-light)",
+                  textDecoration: "none",
+                  marginTop: "3px",
+                  display: "inline-block",
+                  transition: "color 0.15s",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.color = "var(--accent-orange-light)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.color = "var(--accent-purple-light)";
+                }}
+              >
+                Source ↗
+              </a>
+            )}
+            {event.price != null && (
+              <span
+                className="font-data"
+                style={{
+                  fontSize: "11px",
+                  color: "var(--green)",
+                  marginTop: "2px",
+                  display: "inline-block",
+                }}
+              >
+                Price at purchase: ${event.price.toFixed(2)}
+              </span>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function SignalFeed() {
   const [signals, setSignals] = useState<Signal[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [collapsedIds, setCollapsedIds] = useState<Set<number>>(new Set());
 
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState("trigger_date");
@@ -117,7 +289,22 @@ export default function SignalFeed() {
 
   useEffect(() => {
     fetchSignals();
+    const interval = setInterval(fetchSignals, 2 * 60 * 1000);
+    return () => clearInterval(interval);
   }, [fetchSignals]);
+
+  // Fetch current prices for visible tickers
+  const [prices, setPrices] = useState<Record<string, PriceData>>({});
+
+  useEffect(() => {
+    if (signals.length === 0) return;
+
+    const tickers = [...new Set(signals.map((s) => s.ticker))];
+    fetch(`/api/prices?tickers=${tickers.join(",")}`)
+      .then((res) => (res.ok ? res.json() : {}))
+      .then((data) => setPrices(data))
+      .catch(() => {});
+  }, [signals]);
 
   function toggleOrder() {
     setOrder((o) => (o === "desc" ? "asc" : "desc"));
@@ -127,6 +314,18 @@ export default function SignalFeed() {
   function handleSortChange(value: string) {
     setSort(value);
     setPage(1);
+  }
+
+  function toggleCollapsed(id: number) {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
   }
 
   const paginationControls = pagination && pagination.totalPages > 1 && (
@@ -198,7 +397,8 @@ export default function SignalFeed() {
                 style={{
                   cursor: "pointer",
                   fontSize: "12px",
-                  width: "70px",
+                  width: "78px",
+                  textAlignLast: "center",
                   color: level ? "var(--accent-orange)" : "var(--text-secondary)",
                 }}
               >
@@ -305,71 +505,151 @@ export default function SignalFeed() {
         </div>
       ) : (
         <div className="flex flex-col gap-3 stagger">
-          {signals.map((signal) => (
-            <div key={signal.id} className="signal-card-wrap fade-up">
-            <div className="signal-card" style={{ padding: "16px 16px 16px 20px" }}>
-              {/* Header row */}
-              <div className="flex items-center gap-3 mb-3 flex-wrap">
-                {/* Ticker */}
-                <span
-                  className="font-display text-xl tracking-tight"
-                  style={{ color: "var(--accent-orange)" }}
-                >
-                  {signal.ticker}
-                </span>
+          {signals.map((signal) => {
+            const hasEvents = signal.sourceEvents && signal.sourceEvents.length > 0;
+            const isExpanded = !collapsedIds.has(signal.id);
 
-                {/* Level badge */}
-                <span className={`pill ${LEVEL_PILL[signal.level] ?? "pill-dim"}`}>
-                  L{signal.level}
-                </span>
+            return (
+              <div key={signal.id} className="signal-card-wrap fade-up">
+                <div className="signal-card" style={{ padding: "16px 16px 16px 20px" }}>
+                  {/* Header row */}
+                  <div className="flex items-center gap-3 mb-2 flex-wrap">
+                    {/* Ticker */}
+                    <span
+                      className="font-display text-2xl tracking-tight"
+                      style={{ color: "var(--accent-orange)" }}
+                    >
+                      {signal.ticker}
+                    </span>
 
-                {/* Trigger type */}
-                <span className="pill pill-dim">
-                  {TRIGGER_LABELS[signal.trigger] ?? signal.trigger.replace(/_/g, " ")}
-                </span>
+                    {/* Company name */}
+                    {signal.companyName && (
+                      <span
+                        className="text-sm"
+                        style={{ color: "var(--text-dim)", fontWeight: 400 }}
+                      >
+                        {signal.companyName}
+                      </span>
+                    )}
 
-                {/* Date */}
-                <span
-                  className="font-data text-xs ml-auto"
-                  style={{ color: "var(--text-dim)" }}
-                >
-                  {formatDate(signal.triggerDate)}
-                </span>
-              </div>
+                    {/* Level badge */}
+                    <span
+                      className={`pill ${LEVEL_PILL[signal.level] ?? "pill-dim"}`}
+                      style={{ padding: "3px 12px", fontSize: "12px", fontWeight: 700 }}
+                    >
+                      L{signal.level}
+                    </span>
 
-              {/* Title */}
-              <h3
-                className="text-sm font-medium mb-2"
-                style={{ color: "var(--text-primary)", lineHeight: "1.5" }}
-              >
-                {signal.title}
-              </h3>
+                    {/* Trigger type */}
+                    <span
+                      className="pill pill-dim"
+                      style={{ padding: "3px 12px", fontSize: "11px" }}
+                    >
+                      {TRIGGER_LABELS[signal.trigger] ?? signal.trigger.replace(/_/g, " ")}
+                    </span>
 
-              {/* Details */}
-              <p
-                className="text-sm line-clamp-2"
-                style={{ color: "var(--text-secondary)", lineHeight: "1.6" }}
-              >
-                {signal.details}
-              </p>
+                    {/* Event count badge */}
+                    {hasEvents && (
+                      <span
+                        className="font-data"
+                        style={{
+                          fontSize: "10px",
+                          color: "var(--text-dim)",
+                        }}
+                      >
+                        {signal.sourceEvents!.length} event{signal.sourceEvents!.length !== 1 ? "s" : ""}
+                      </span>
+                    )}
 
-              {/* Event date if different from trigger */}
-              {signal.triggerEventDate && signal.triggerEventDate !== signal.triggerDate && (
-                <div
-                  className="flex items-center gap-2 mt-3 pt-3"
-                  style={{ borderTop: "1px solid var(--border-subtle)" }}
-                >
-                  <span
-                    className="font-data text-xs"
-                    style={{ color: "var(--accent-purple-light)" }}
-                  >
-                    Event {formatDate(signal.triggerEventDate)}
-                  </span>
+                    {/* Price + Date */}
+                    <div className="flex items-center gap-3 ml-auto">
+                      {prices[signal.ticker] && (
+                        <span className="font-data text-xs" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          <span title="Current market price" style={{ color: "var(--text-primary)", fontWeight: 600, cursor: "default" }}>
+                            ${prices[signal.ticker].price.toFixed(2)}
+                          </span>
+                          <span
+                            title="Daily change from previous close"
+                            style={{
+                              color: prices[signal.ticker].change >= 0
+                                ? "var(--green)"
+                                : "var(--red)",
+                              fontSize: "11px",
+                              cursor: "default",
+                            }}
+                          >
+                            {prices[signal.ticker].change >= 0 ? "+" : ""}
+                            {prices[signal.ticker].changePercent.toFixed(2)}%
+                          </span>
+                        </span>
+                      )}
+                      <span
+                        className="font-data text-xs"
+                        style={{ color: "var(--text-dim)" }}
+                      >
+                        {formatDate(signal.triggerDate)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Details summary */}
+                  {!isExpanded && (
+                    <p
+                      className="text-sm line-clamp-2"
+                      style={{ color: "var(--text-secondary)", lineHeight: "1.6" }}
+                    >
+                      {signal.details}
+                    </p>
+                  )}
+
+                  {/* Expanded event timeline */}
+                  {isExpanded && hasEvents && (
+                    <EventTimeline events={signal.sourceEvents!} />
+                  )}
+
+                  {/* Expand/collapse toggle */}
+                  {hasEvents && (
+                    <button
+                      onClick={() => toggleCollapsed(signal.id)}
+                      className="font-data"
+                      style={{
+                        background: "none",
+                        border: "none",
+                        cursor: "pointer",
+                        fontSize: "11px",
+                        color: "var(--accent-purple-light)",
+                        padding: "6px 0 0",
+                        transition: "color 0.15s",
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.color = "var(--accent-orange-light)";
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.color = "var(--accent-purple-light)";
+                      }}
+                    >
+                      {isExpanded ? "\u25B4 Hide events" : "\u25BE View events"}
+                    </button>
+                  )}
+
+                  {/* Event date if different from trigger (only when collapsed) */}
+                  {!isExpanded && signal.triggerEventDate && signal.triggerEventDate !== signal.triggerDate && (
+                    <div
+                      className="flex items-center gap-2 mt-3 pt-3"
+                      style={{ borderTop: "1px solid var(--border-subtle)" }}
+                    >
+                      <span
+                        className="font-data text-xs"
+                        style={{ color: "var(--accent-purple-light)" }}
+                      >
+                        Event {formatDate(signal.triggerEventDate)}
+                      </span>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       )}
 
