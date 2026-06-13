@@ -19,6 +19,12 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
+variable "signal_emitter_test_mode" {
+  description = "When true, signal-emitter sends Pushover to owner only"
+  type        = string
+  default     = "false"
+}
+
 variable "schedule_rate" {
   description = "How often to check for new tweets"
   type        = string
@@ -465,6 +471,7 @@ resource "aws_lambda_function" "signal_emitter" {
     variables = {
       EVENTS_TABLE       = aws_dynamodb_table.events.name
       EVENTS_DATE_INDEX  = "ticker-event-date-index"
+      TEST_MODE          = var.signal_emitter_test_mode
       NODE_OPTIONS       = "--no-deprecation"
     }
   }

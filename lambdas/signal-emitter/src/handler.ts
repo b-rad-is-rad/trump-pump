@@ -269,7 +269,9 @@ async function sendPushoverAlert(
   ticker: string,
   signal: SignalResult
 ): Promise<void> {
-  const groupKey = await getSSMParam(`${SSM_PREFIX}/pushover-group-key`, true);
+  const testMode = process.env.TEST_MODE === "true";
+  const userKeyParam = testMode ? "pushover-owner-key" : "pushover-group-key";
+  const groupKey = await getSSMParam(`${SSM_PREFIX}/${userKeyParam}`, true);
   const apiToken = await getSSMParam(`${SSM_PREFIX}/pushover-api-token`, true);
   if (!groupKey || !apiToken) {
     console.log("Pushover credentials not found, skipping alert");
