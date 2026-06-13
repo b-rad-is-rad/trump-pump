@@ -1,6 +1,7 @@
 import { getSSMParam, putSSMParam } from "../../shared/ssm";
 import { initAnthropic } from "../../shared/anthropic";
 import { eventExists, writeEvent } from "../../shared/events";
+import { sendSignalGenMessage } from "../../shared/sqs";
 
 const SSM_PREFIX = "/trump-pump";
 const TABLE_NAME = process.env.TABLE_NAME || "trump-pump-events";
@@ -39,7 +40,7 @@ interface Article {
 
 interface HaikuResult {
   is_signal: boolean;
-  category: "company" | "macro" | null;
+  event_types: string[];
   ticker: string | null;
   company_name: string | null;
   signal_rating: number;
@@ -127,9 +128,12 @@ async function analyzeArticle(article: Article): Promise<HaikuResult> {
         role: "user",
         content: `Analyze this news article for bullish stock signals related to Trump.
 
-There are two types of signals:
-1. COMPANY — Trump endorsing or expressing strong positive sentiment toward a specific publicly traded company. Use the company's real ticker symbol.
-2. MACRO — Trump taking action or making statements that are broadly bullish for the US stock market (e.g., peace deals, de-escalation, tariff reductions, trade deals, lower interest rates, deregulation). Use ticker "SPY" for these.
+Event types (return ALL that apply):
+- "endorsement" — Trump endorsing or expressing strong positive sentiment toward a specific publicly traded company
+- "visit" — Trump visiting a company, meeting with its CEO/leadership, or touring its facilities
+- "macro_bullish" — Trump taking action or making statements that are broadly bullish for the US stock market (e.g., peace deals, de-escalation, tariff reductions, trade deals, lower interest rates, deregulation). Use ticker "SPY" for these.
+
+An article can match multiple event types (e.g., visiting a company AND endorsing it).
 
 Title: "${article.title}"
 Description: "${article.description}"
@@ -138,7 +142,7 @@ Published: ${article.pubDate}
 Respond in JSON only (no markdown, no code fences):
 {
   "is_signal": boolean,
-  "category": "company" or "macro" or null,
+  "event_types": ["endorsement", "visit", "macro_bullish"],
   "ticker": "SYMBOL" or null,
   "company_name": "Company Name" or null,
   "signal_rating": 1-3,
@@ -153,7 +157,7 @@ Rating scale (based on strength of the signal):
 
 For event_date, use the article's publication date in YYYY-MM-DD format.
 
-If the article does not contain a bullish signal for either a specific company or the broader market, set is_signal to false, category to null, ticker to null, and signal_rating to 0.
+If the article does not contain a bullish signal, set is_signal to false, event_types to [], ticker to null, and signal_rating to 0.
 
 Only identify real stock tickers on major US exchanges (NYSE, NASDAQ). For broad market signals, always use "SPY". Be precise with ticker mapping.`,
       },
@@ -168,7 +172,7 @@ Only identify real stock tickers on major US exchanges (NYSE, NASDAQ). For broad
   } catch {
     return {
       is_signal: false,
-      category: null,
+      event_types: [],
       ticker: null,
       company_name: null,
       signal_rating: 0,
@@ -233,28 +237,42 @@ export async function handler(): Promise<void> {
 
       const result = await analyzeArticle(article);
 
-      if (!result.is_signal || !result.ticker) {
+      if (!result.is_signal || !result.ticker || result.event_types.length === 0) {
         console.log(`  -> No signal`);
         continue;
       }
 
-      const eventType = result.category === "macro" ? "macro_bullish" : "endorsement";
-      const sortKey = `${eventType}#${result.event_date}`;
-      const exists = await eventExists(TABLE_NAME, result.ticker, sortKey);
+      for (const eventType of result.event_types) {
+        const sortKey = `${eventType}#${result.event_date}`;
+        const exists = await eventExists(TABLE_NAME, result.ticker, sortKey);
 
-      if (exists) {
-        console.log(`  -> Event already exists: ${result.ticker} ${sortKey}`);
-        continue;
+        if (exists) {
+          console.log(`  -> Event already exists: ${result.ticker} ${sortKey}`);
+          continue;
+        }
+
+        await writeEvent(TABLE_NAME, result.ticker, sortKey, eventType, result.event_date, {
+          ...result,
+          source_feed: feed.id,
+          article_title: article.title,
+        });
+
+        console.log(`  -> Created event: ${result.ticker} ${sortKey} (rating: ${result.signal_rating})`);
+        eventsCreated++;
       }
 
-      await writeEvent(TABLE_NAME, result.ticker, sortKey, eventType, result.event_date, {
-        ...result,
-        source_feed: feed.id,
-        article_title: article.title,
-      });
-
-      console.log(`  -> Created event: ${result.ticker} ${sortKey} (rating: ${result.signal_rating})`);
-      eventsCreated++;
+      const isMacro = result.event_types.includes("macro_bullish");
+      await sendSignalGenMessage(
+        result.ticker,
+        isMacro
+          ? {
+              reasoning: result.reasoning,
+              quote: article.title,
+              event_date: result.event_date,
+              source: `news-${feed.id}`,
+            }
+          : undefined
+      );
     }
 
     // Update last seen to the newest article in this feed

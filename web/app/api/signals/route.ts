@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "50", 10)));
   const ticker = searchParams.get("ticker");
   const search = searchParams.get("q");
+  const level = searchParams.get("level");
   const sortBy = searchParams.get("sort") || "trigger_date";
   const sortDir = searchParams.get("order") === "asc" ? "asc" : "desc";
   const offset = (page - 1) * limit;
@@ -26,6 +27,13 @@ export async function GET(request: NextRequest) {
   if (ticker) {
     const tickerUpper = ticker.toUpperCase();
     conditions.push(sql`${signals.ticker} ILIKE ${tickerUpper + "%"}`);
+  }
+
+  if (level) {
+    const levelNum = parseInt(level, 10);
+    if (!isNaN(levelNum)) {
+      conditions.push(eq(signals.level, levelNum));
+    }
   }
 
   if (search) {
