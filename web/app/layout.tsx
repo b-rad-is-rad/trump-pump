@@ -1,10 +1,82 @@
 import type { Metadata } from "next";
 import { ClerkProvider, SignInButton, SignUpButton, Show, UserButton } from "@clerk/nextjs";
+import { dark } from "@clerk/themes";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Trump Pump",
   description: "Trump stock signal feed",
+};
+
+const clerkAppearance = {
+  baseTheme: dark,
+  variables: {
+    colorBackground: "#16162A",
+    colorInputBackground: "#0C0C14",
+    colorInputText: "#EEEEF4",
+    colorText: "#FFFFFF",
+    colorTextSecondary: "#C0C0D0",
+    colorPrimary: "#FF6B2C",
+    colorDanger: "#FF4757",
+    colorSuccess: "#2ED573",
+    colorWarning: "#FFA502",
+    borderRadius: "8px",
+    fontFamily: "'Outfit', system-ui, sans-serif",
+    fontSize: "14px",
+  },
+  elements: {
+
+
+
+    card: {
+      backgroundColor: "#16162A",
+      border: "1px solid #3A3A56",
+      borderRadius: "12px",
+      boxShadow: "0 4px 24px rgba(0, 0, 0, 0.4)",
+    },
+    rootBox: {
+      width: "100%",
+    },
+    headerTitle: {
+      fontFamily: "'Outfit', sans-serif",
+      fontWeight: 700,
+    },
+    formButtonPrimary: {
+      background: "linear-gradient(135deg, #FF6B2C, #D946A8, #8B5CF6)",
+      border: "none",
+      fontWeight: 600,
+    },
+    "formButtonPrimary:hover": {
+      filter: "brightness(1.1)",
+    },
+    footerActionLink: {
+      color: "#FF8A52",
+    },
+    identityPreview: {
+      backgroundColor: "#16162A",
+      border: "1px solid #1E1E32",
+    },
+    formFieldInput: {
+      backgroundColor: "#0C0C14",
+      border: "1px solid #1E1E32",
+      color: "#EEEEF4",
+    },
+    "formFieldInput:focus": {
+      borderColor: "rgba(255, 107, 44, 0.45)",
+      boxShadow: "0 0 0 2px rgba(255, 107, 44, 0.06)",
+    },
+    userButtonPopoverCard: {
+      backgroundColor: "#0F0F16",
+      border: "1px solid #1E1E32",
+    },
+    userButtonPopoverActionButton: {
+      color: "#9494B0",
+    },
+    "userButtonPopoverActionButton:hover": {
+      backgroundColor: "#16162A",
+      color: "#EEEEF4",
+    },
+  },
 };
 
 export default function RootLayout({
@@ -15,7 +87,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full">
       <body className="min-h-full flex flex-col">
-        <ClerkProvider>
+        <ClerkProvider appearance={clerkAppearance}>
           {/* Top gradient line */}
           <div
             style={{
