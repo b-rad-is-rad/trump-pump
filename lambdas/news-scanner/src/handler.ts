@@ -403,6 +403,7 @@ export async function handler(): Promise<void> {
               quote: article.title,
               event_date: result.event_date,
               source: `news-${feed.id}`,
+              url: article.url,
             }
           : undefined
       );

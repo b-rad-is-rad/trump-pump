@@ -20,6 +20,7 @@ interface MacroDetails {
   quote: string;
   event_date: string;
   source: string;
+  url: string | null;
 }
 
 interface SignalGenMessage {
@@ -444,7 +445,7 @@ async function emitMacroSignal(macro: MacroDetails, databaseUrl: string): Promis
       date: macro.event_date,
       summary: macro.reasoning,
       source: macro.source,
-      url: null,
+      url: macro.url,
       price: null,
     }],
     companyName: null,

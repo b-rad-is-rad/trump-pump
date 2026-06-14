@@ -7,6 +7,7 @@ interface MacroDetails {
   quote: string;
   event_date: string;
   source: string;
+  url: string | null;
 }
 
 export async function sendSignalGenMessage(

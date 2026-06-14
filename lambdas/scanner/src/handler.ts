@@ -293,6 +293,7 @@ export async function handler(): Promise<void> {
               quote: sentiment.quote,
               event_date: eventDate,
               source: "truth-social",
+              url: null,
             }
           : undefined
       );
