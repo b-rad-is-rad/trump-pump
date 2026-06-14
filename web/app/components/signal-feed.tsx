@@ -59,6 +59,7 @@ const TRIGGER_LABELS: Record<string, string> = {
   endorsement: "Endorsement",
   visit: "Visit",
   macro_bullish: "Macro Bullish",
+  catalyst: "Catalyst",
 };
 
 const EVENT_TYPE_ICONS: Record<string, string> = {
@@ -67,6 +68,7 @@ const EVENT_TYPE_ICONS: Record<string, string> = {
   endorsement: "\u2605",    // ★
   visit: "\u2302",          // ⌂
   macro_bullish: "\u2197",  // ↗
+  catalyst: "\u26A1",       // ⚡
 };
 
 function formatDate(iso: string) {
@@ -136,6 +138,8 @@ function EventTimeline({ events }: { events: SourceEvent[] }) {
                 ? "rgba(255, 107, 44, 0.12)"
                 : event.type === "visit"
                 ? "rgba(139, 92, 246, 0.12)"
+                : event.type === "catalyst"
+                ? "rgba(255, 165, 2, 0.12)"
                 : "rgba(90, 90, 120, 0.12)",
               fontSize: "10px",
               color: event.type === "stock_purchase" || event.type === "stock_sell"
@@ -144,6 +148,8 @@ function EventTimeline({ events }: { events: SourceEvent[] }) {
                 ? "var(--accent-orange-light)"
                 : event.type === "visit"
                 ? "var(--accent-purple-light)"
+                : event.type === "catalyst"
+                ? "var(--amber)"
                 : "var(--text-secondary)",
               lineHeight: 1,
             }}
@@ -171,6 +177,8 @@ function EventTimeline({ events }: { events: SourceEvent[] }) {
                     ? "pill-orange"
                     : event.type === "visit"
                     ? "pill-purple"
+                    : event.type === "catalyst"
+                    ? "pill-amber"
                     : "pill-dim"
                 }`}
                 style={{

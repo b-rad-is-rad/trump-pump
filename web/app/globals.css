@@ -270,6 +270,12 @@ body::after {
   border: 1px solid rgba(46, 213, 115, 0.2);
 }
 
+.pill-amber {
+  background: rgba(255, 165, 2, 0.10);
+  color: var(--amber);
+  border: 1px solid rgba(255, 165, 2, 0.2);
+}
+
 .pill-red {
   background: rgba(255, 71, 87, 0.10);
   color: var(--red);

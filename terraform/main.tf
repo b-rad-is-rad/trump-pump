@@ -293,9 +293,9 @@ data "aws_iam_policy_document" "news_scanner_permissions" {
     resources = ["*"]
   }
 
-  # DynamoDB - read/write events
+  # DynamoDB - read/write events + scan for tracked tickers
   statement {
-    actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Scan"]
     resources = [aws_dynamodb_table.events.arn]
   }
 

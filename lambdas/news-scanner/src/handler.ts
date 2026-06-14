@@ -1,8 +1,11 @@
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DynamoDBDocumentClient, ScanCommand } from "@aws-sdk/lib-dynamodb";
 import { getSSMParam, putSSMParam } from "../../shared/ssm";
 import { initAnthropic } from "../../shared/anthropic";
 import { eventExists, writeEvent } from "../../shared/events";
 import { sendSignalGenMessage } from "../../shared/sqs";
 
+const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const SSM_PREFIX = "/trump-pump";
 const TABLE_NAME = process.env.TABLE_NAME || "trump-pump-events";
 
@@ -185,6 +188,105 @@ Only identify real stock tickers on major US exchanges (NYSE, NASDAQ). For broad
   }
 }
 
+// --- Tracked Tickers ---
+
+async function getTrackedTickers(): Promise<string[]> {
+  const sixMonthsAgo = new Date();
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+  const sinceDate = sixMonthsAgo.toISOString().split("T")[0];
+
+  const tickers = new Set<string>();
+  let lastKey: Record<string, unknown> | undefined;
+
+  do {
+    const result = await ddb.send(
+      new ScanCommand({
+        TableName: TABLE_NAME,
+        ProjectionExpression: "ticker, event_date",
+        ExclusiveStartKey: lastKey,
+      })
+    );
+
+    for (const item of result.Items ?? []) {
+      if (item.event_date >= sinceDate && item.ticker !== "_META") {
+        tickers.add(item.ticker as string);
+      }
+    }
+
+    lastKey = result.LastEvaluatedKey;
+  } while (lastKey);
+
+  return Array.from(tickers);
+}
+
+// --- Catalyst Analysis ---
+
+async function analyzeCatalyst(article: Article, trackedTickers: string[]): Promise<HaikuResult> {
+  const client = initAnthropic();
+
+  const tickerList = trackedTickers.join(", ");
+
+  const response = await client.messages.create({
+    model: "claude-haiku-4-5-20251001",
+    max_tokens: 256,
+    messages: [
+      {
+        role: "user",
+        content: `Analyze this news article for materially bullish developments for any of these companies: ${tickerList}
+
+Look for:
+- Major contract awards or government deals
+- Significant partnerships or acquisitions
+- Strong earnings or revenue beats
+- Analyst upgrades or price target increases
+- Regulatory approvals or favorable rulings
+- Major product launches or breakthroughs
+
+Title: "${article.title}"
+Description: "${article.description}"
+Published: ${article.pubDate}
+
+Respond in JSON only (no markdown, no code fences):
+{
+  "is_signal": boolean,
+  "event_types": ["catalyst"],
+  "ticker": "SYMBOL" or null,
+  "company_name": "Company Name" or null,
+  "signal_rating": 1-3,
+  "reasoning": "brief explanation of the bullish development",
+  "event_date": "YYYY-MM-DD"
+}
+
+Rating scale:
+1 = Minor positive news (analyst mention, small partnership)
+2 = Significant development (major contract, strong earnings)
+3 = Transformative event (massive deal, regulatory breakthrough)
+
+If the article does not contain a materially bullish catalyst for any of the listed companies, set is_signal to false.
+
+IMPORTANT: Only flag genuinely material developments. Routine news or minor mentions should NOT be flagged. The ticker MUST be one of: ${tickerList}`,
+      },
+    ],
+  });
+
+  let text = response.content[0].type === "text" ? response.content[0].text : "";
+  text = text.replace(/```json\s*/g, "").replace(/```\s*/g, "").trim();
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {
+      is_signal: false,
+      event_types: [],
+      ticker: null,
+      company_name: null,
+      signal_rating: 0,
+      reasoning: "Failed to parse AI response",
+      event_date: "",
+    };
+  }
+}
+
 // --- Handler ---
 
 export async function handler(): Promise<void> {
@@ -198,10 +300,15 @@ export async function handler(): Promise<void> {
   // Fetch all feeds in parallel
   const feedResults = await Promise.all(FEEDS.map((feed) => fetchFeed(feed)));
 
+  // Get tracked tickers for catalyst detection
+  const trackedTickers = await getTrackedTickers();
+  console.log(`Tracked tickers (${trackedTickers.length}): ${trackedTickers.join(", ")}`);
+
   let totalNew = 0;
   let totalFiltered = 0;
   let totalAnalyzed = 0;
   let eventsCreated = 0;
+  let catalystAnalyzed = 0;
 
   for (let i = 0; i < FEEDS.length; i++) {
     const feed = FEEDS[i];
@@ -279,11 +386,58 @@ export async function handler(): Promise<void> {
       );
     }
 
+    // Catalyst pass: check non-Trump articles for tracked ticker news
+    if (trackedTickers.length > 0) {
+      const nonTrump = newArticles.filter((a) => !passesTrumpFilter(a));
+      for (const article of nonTrump) {
+        // Quick keyword check: does the article mention any tracked company?
+        const text = `${article.title} ${article.description}`.toUpperCase();
+        const mentionsTicker = trackedTickers.some((t) => text.includes(t));
+        if (!mentionsTicker) continue;
+
+        console.log(`Catalyst check: "${article.title.substring(0, 80)}..."`);
+        catalystAnalyzed++;
+
+        const result = await analyzeCatalyst(article, trackedTickers);
+
+        if (!result.is_signal || !result.ticker || result.event_types.length === 0) {
+          console.log(`  -> No catalyst`);
+          continue;
+        }
+
+        // Verify the ticker is actually in our tracked list
+        if (!trackedTickers.includes(result.ticker)) {
+          console.log(`  -> Ticker ${result.ticker} not in tracked list, skipping`);
+          continue;
+        }
+
+        const sortKey = `catalyst#${result.event_date}#${article.guid.substring(0, 40)}`;
+        const exists = await eventExists(TABLE_NAME, result.ticker, sortKey);
+
+        if (exists) {
+          console.log(`  -> Catalyst already exists: ${result.ticker} ${sortKey}`);
+          continue;
+        }
+
+        await writeEvent(TABLE_NAME, result.ticker, sortKey, "catalyst", result.event_date, {
+          ...result,
+          source_feed: feed.id,
+          article_title: article.title,
+          article_url: article.url,
+        });
+
+        console.log(`  -> Catalyst created: ${result.ticker} ${sortKey} (rating: ${result.signal_rating})`);
+        eventsCreated++;
+
+        await sendSignalGenMessage(result.ticker);
+      }
+    }
+
     // Update last seen to the newest article in this feed
     await putSSMParam(lastSeenKey, articles[0].guid);
   }
 
   console.log(
-    `Scan complete. New: ${totalNew}, Filtered: ${totalFiltered}, Analyzed: ${totalAnalyzed}, Events created: ${eventsCreated}`
+    `Scan complete. New: ${totalNew}, Filtered: ${totalFiltered}, Analyzed: ${totalAnalyzed}, Catalysts checked: ${catalystAnalyzed}, Events created: ${eventsCreated}`
   );
 }

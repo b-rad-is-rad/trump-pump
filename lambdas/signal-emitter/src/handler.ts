@@ -106,6 +106,7 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
   // Categorize events
   const endorsements = events.filter((e) => e.event_type === "endorsement");
   const visits = events.filter((e) => e.event_type === "visit");
+  const catalysts = events.filter((e) => e.event_type === "catalyst");
   const tradeEvents = events.filter(
     (e) => e.event_type === "stock_purchase" || e.event_type === "stock_sell"
   );
@@ -175,12 +176,20 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
           : "")
     );
   }
+  if (catalysts.length > 0) {
+    parts.push(
+      `${catalysts.length} catalyst(s)` +
+        (catalysts[0].event_details.reasoning
+          ? `: "${catalysts[0].event_details.reasoning}"`
+          : "")
+    );
+  }
 
   const title = buildTitle(ticker, level, hasEndorsement, hasVisit, hasBuy);
   const details = parts.join("\n");
 
   // Use the most recent event date as trigger date
-  const allRelevant = [...endorsements, ...visits, ...tradeEvents];
+  const allRelevant = [...endorsements, ...visits, ...tradeEvents, ...catalysts];
   const latestDate = allRelevant
     .map((e) => e.event_date)
     .sort()
@@ -236,6 +245,9 @@ function buildSourceEvent(event: EventRecord): SourceEvent {
       break;
     case "visit":
       summary = String(d.reasoning ?? d.article_title ?? "Visit");
+      break;
+    case "catalyst":
+      summary = String(d.reasoning ?? d.article_title ?? "Catalyst");
       break;
     default:
       summary = String(d.reasoning ?? d.article_title ?? event.event_type);
