@@ -190,41 +190,63 @@ Only identify real stock tickers on major US exchanges (NYSE, NASDAQ). For broad
 
 // --- Tracked Tickers ---
 
-async function getTrackedTickers(): Promise<string[]> {
+interface TrackedTicker {
+  ticker: string;
+  keywords: string[]; // lowercase keywords to match articles against
+}
+
+async function getTrackedTickers(): Promise<TrackedTicker[]> {
   const sixMonthsAgo = new Date();
   sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
   const sinceDate = sixMonthsAgo.toISOString().split("T")[0];
 
-  const tickers = new Set<string>();
+  const tickerNames = new Map<string, Set<string>>(); // ticker → set of names
   let lastKey: Record<string, unknown> | undefined;
 
   do {
     const result = await ddb.send(
       new ScanCommand({
         TableName: TABLE_NAME,
-        ProjectionExpression: "ticker, event_date",
+        ProjectionExpression: "ticker, event_date, event_details",
         ExclusiveStartKey: lastKey,
       })
     );
 
     for (const item of result.Items ?? []) {
-      if (item.event_date >= sinceDate && item.ticker !== "_META") {
-        tickers.add(item.ticker as string);
+      if (item.event_date < sinceDate || item.ticker === "_META") continue;
+      const ticker = item.ticker as string;
+      if (!tickerNames.has(ticker)) tickerNames.set(ticker, new Set());
+      const details = item.event_details as Record<string, unknown> | undefined;
+      if (details?.company_name) {
+        tickerNames.get(ticker)!.add(String(details.company_name));
+      }
+      if (details?.description) {
+        tickerNames.get(ticker)!.add(String(details.description));
       }
     }
 
     lastKey = result.LastEvaluatedKey;
   } while (lastKey);
 
-  return Array.from(tickers);
+  return Array.from(tickerNames.entries()).map(([ticker, names]) => {
+    // Build keyword list: ticker symbol + all known names
+    const keywords = [ticker.toLowerCase()];
+    for (const name of names) {
+      keywords.push(name.toLowerCase());
+      // Also add shortened versions (e.g., "Dell Technologies" → "Dell")
+      const firstWord = name.split(/\s+/)[0];
+      if (firstWord.length >= 4) keywords.push(firstWord.toLowerCase());
+    }
+    return { ticker, keywords: [...new Set(keywords)] };
+  });
 }
 
 // --- Catalyst Analysis ---
 
-async function analyzeCatalyst(article: Article, trackedTickers: string[]): Promise<HaikuResult> {
+async function analyzeCatalyst(article: Article, tracked: TrackedTicker[]): Promise<HaikuResult> {
   const client = initAnthropic();
 
-  const tickerList = trackedTickers.join(", ");
+  const tickerList = tracked.map((t) => `${t.ticker} (${t.keywords.filter(k => k !== t.ticker.toLowerCase()).join(", ")})`).join("; ");
 
   const response = await client.messages.create({
     model: "claude-haiku-4-5-20251001",
@@ -264,7 +286,7 @@ Rating scale:
 
 If the article does not contain a materially bullish catalyst for any of the listed companies, set is_signal to false.
 
-IMPORTANT: Only flag genuinely material developments. Routine news or minor mentions should NOT be flagged. The ticker MUST be one of: ${tickerList}`,
+IMPORTANT: Only flag genuinely material developments. Routine news or minor mentions should NOT be flagged. The ticker MUST be one of: ${tracked.map(t => t.ticker).join(", ")}`,
       },
     ],
   });
@@ -302,7 +324,7 @@ export async function handler(): Promise<void> {
 
   // Get tracked tickers for catalyst detection
   const trackedTickers = await getTrackedTickers();
-  console.log(`Tracked tickers (${trackedTickers.length}): ${trackedTickers.join(", ")}`);
+  console.log(`Tracked tickers (${trackedTickers.length}): ${trackedTickers.map(t => t.ticker).join(", ")}`);
 
   let totalNew = 0;
   let totalFiltered = 0;
@@ -391,8 +413,10 @@ export async function handler(): Promise<void> {
       const nonTrump = newArticles.filter((a) => !passesTrumpFilter(a));
       for (const article of nonTrump) {
         // Quick keyword check: does the article mention any tracked company?
-        const text = `${article.title} ${article.description}`.toUpperCase();
-        const mentionsTicker = trackedTickers.some((t) => text.includes(t));
+        const text = `${article.title} ${article.description}`.toLowerCase();
+        const mentionsTicker = trackedTickers.some((t) =>
+          t.keywords.some((kw) => text.includes(kw))
+        );
         if (!mentionsTicker) continue;
 
         console.log(`Catalyst check: "${article.title.substring(0, 80)}..."`);
@@ -406,7 +430,7 @@ export async function handler(): Promise<void> {
         }
 
         // Verify the ticker is actually in our tracked list
-        if (!trackedTickers.includes(result.ticker)) {
+        if (!trackedTickers.some((t) => t.ticker === result.ticker)) {
           console.log(`  -> Ticker ${result.ticker} not in tracked list, skipping`);
           continue;
         }

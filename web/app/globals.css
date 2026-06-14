@@ -191,6 +191,44 @@ body::after {
     0 0 40px rgba(139, 92, 246, 0.04);
 }
 
+/* L3 — visible gradient border + ambient glow */
+.signal-card-wrap.signal-l3::before {
+  opacity: 0.7;
+  padding: 1.5px;
+}
+
+.signal-card-wrap.signal-l3 {
+  box-shadow:
+    0 0 18px rgba(139, 92, 246, 0.1),
+    0 0 36px rgba(255, 107, 44, 0.06);
+}
+
+.signal-card-wrap.signal-l3:hover::before {
+  opacity: 1;
+}
+
+/* L4 — gold/green gradient border + strong glow */
+.signal-card-wrap.signal-l4::before {
+  opacity: 1;
+  padding: 2px;
+  background: linear-gradient(135deg, #FF6B2C, #FFD700, #2ED573);
+}
+
+.signal-card-wrap.signal-l4 {
+  box-shadow:
+    0 0 24px rgba(255, 215, 0, 0.12),
+    0 0 48px rgba(46, 213, 115, 0.08),
+    0 0 8px rgba(255, 107, 44, 0.1);
+}
+
+.signal-card-wrap.signal-l4:hover {
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.3),
+    0 0 30px rgba(255, 215, 0, 0.16),
+    0 0 60px rgba(46, 213, 115, 0.1),
+    0 0 12px rgba(255, 107, 44, 0.12);
+}
+
 .signal-card {
   background: var(--bg-surface);
   border-radius: 10px;
@@ -209,26 +247,6 @@ body::after {
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-}
-
-/* ========================================
-   Glowing dot (live indicator)
-   ======================================== */
-@keyframes pulse-glow {
-  0%, 100% {
-    box-shadow: 0 0 4px var(--accent-orange), 0 0 8px rgba(255, 107, 44, 0.3);
-  }
-  50% {
-    box-shadow: 0 0 8px var(--accent-orange), 0 0 20px rgba(255, 107, 44, 0.5);
-  }
-}
-
-.live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent-orange);
-  animation: pulse-glow 2s ease-in-out infinite;
 }
 
 /* ========================================

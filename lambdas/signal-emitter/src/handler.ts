@@ -138,6 +138,11 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     level = 1;
   }
 
+  // Catalysts boost signal level by +1 (max 4)
+  if (catalysts.length > 0 && level > 0) {
+    level = Math.min(4, level + 1);
+  }
+
   if (level === 0) return null;
 
   // Determine trigger type based on what drove the signal
