@@ -155,10 +155,11 @@ export default function Home() {
             <p
               className="fade-up"
               style={{
-                color: "var(--text-secondary)",
+                color: "var(--text-primary)",
                 maxWidth: "480px",
                 lineHeight: "1.7",
                 fontSize: "15px",
+                opacity: 0.75,
                 animationDelay: "100ms",
               }}
             >
@@ -188,7 +189,7 @@ export default function Home() {
               </h2>
               <p
                 className="text-sm mb-8"
-                style={{ color: "var(--text-dim)", maxWidth: "400px", margin: "0 auto 32px", lineHeight: "1.7" }}
+                style={{ color: "var(--text-secondary)", maxWidth: "400px", margin: "0 auto 32px", lineHeight: "1.7" }}
               >
                 We scan multiple data sources and score each ticker
                 from L1 (single signal) to L4 (full convergence).
@@ -217,7 +218,7 @@ export default function Home() {
                     >
                       {step.title}
                     </div>
-                    <p className="text-xs" style={{ color: "var(--text-dim)", lineHeight: "1.6" }}>
+                    <p className="text-xs" style={{ color: "var(--text-secondary)", lineHeight: "1.6" }}>
                       {step.desc}
                     </p>
                   </div>
@@ -235,11 +236,13 @@ export default function Home() {
               </h2>
               <p
                 className="text-sm mb-6"
-                style={{ color: "var(--text-dim)" }}
+                style={{ color: "var(--text-secondary)" }}
               >
                 This L4 signal combined a $3M stock purchase, two endorsements, and a $9.7B Pentagon contract.
               </p>
-              <SignalExample />
+              <div className="text-left">
+                <SignalExample />
+              </div>
             </div>
 
             {/* Pricing */}
@@ -256,7 +259,7 @@ export default function Home() {
               </h2>
               <p
                 className="text-sm mb-8"
-                style={{ color: "var(--text-dim)" }}
+                style={{ color: "var(--text-secondary)" }}
               >
                 Sign up to access the full signal feed with real-time alerts.
               </p>
@@ -268,7 +271,7 @@ export default function Home() {
             <p
               className="mt-12 text-xs fade-up"
               style={{
-                color: "var(--text-muted)",
+                color: "var(--text-dim)",
                 maxWidth: "400px",
                 lineHeight: "1.6",
                 animationDelay: "350ms",
@@ -291,7 +294,7 @@ export default function Home() {
               </h1>
               <p
                 className="text-sm mt-2"
-                style={{ color: "var(--text-dim)", fontStyle: "italic" }}
+                style={{ color: "var(--text-secondary)", fontStyle: "italic" }}
               >
                 The Art of the Pump
               </p>

@@ -27,7 +27,7 @@ export default function PricingCard() {
         </div>
         <p
           className="text-sm mb-5"
-          style={{ color: "var(--text-secondary)", lineHeight: "1.6" }}
+          style={{ color: "var(--text-primary)", opacity: 0.7, lineHeight: "1.6" }}
         >
           Real-time stock signals from Trump&apos;s Truth Social posts,
           news coverage, and financial filings.
@@ -136,7 +136,7 @@ export default function PricingCard() {
               </span>
               <span
                 className="text-sm"
-                style={{ color: "var(--text-secondary)" }}
+                style={{ color: "var(--text-primary)", opacity: 0.75 }}
               >
                 {feature}
               </span>
