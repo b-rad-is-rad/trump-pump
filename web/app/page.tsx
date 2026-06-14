@@ -93,15 +93,6 @@ export default function Home() {
                 The Art of the Pump
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="live-dot" />
-              <span
-                className="font-data text-xs"
-                style={{ color: "var(--text-dim)" }}
-              >
-                Live
-              </span>
-            </div>
           </div>
 
           <SignalFeed />

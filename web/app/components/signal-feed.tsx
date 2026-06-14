@@ -297,8 +297,6 @@ export default function SignalFeed() {
 
   useEffect(() => {
     fetchSignals();
-    const interval = setInterval(fetchSignals, 2 * 60 * 1000);
-    return () => clearInterval(interval);
   }, [fetchSignals]);
 
   // Fetch current prices for visible tickers
@@ -518,7 +516,7 @@ export default function SignalFeed() {
             const isExpanded = !collapsedIds.has(signal.id);
 
             return (
-              <div key={signal.id} className="signal-card-wrap fade-up">
+              <div key={signal.id} className={`signal-card-wrap fade-up${signal.level === 3 ? " signal-l3" : signal.level >= 4 ? " signal-l4" : ""}`}>
                 <div className="signal-card" style={{ padding: "16px 16px 16px 20px" }}>
                   {/* Header row */}
                   <div className="flex items-center gap-3 mb-2 flex-wrap">

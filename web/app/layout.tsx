@@ -40,15 +40,6 @@ export default function RootLayout({
                 <span className="font-display text-xl gradient-text tracking-tight">
                   TRUMP PUMP
                 </span>
-                <div className="hidden sm:flex items-center gap-2">
-                  <div className="live-dot" />
-                  <span
-                    className="font-data text-xs uppercase tracking-wider"
-                    style={{ color: "var(--text-dim)" }}
-                  >
-                    Live
-                  </span>
-                </div>
               </div>
 
               <div className="flex items-center gap-3">
