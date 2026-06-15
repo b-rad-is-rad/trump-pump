@@ -2,118 +2,106 @@ import { Show } from "@clerk/nextjs";
 import PricingCard from "./components/pricing-card";
 import SignalFeed from "./components/signal-feed";
 
-function SignalExample() {
+const EXAMPLE_SIGNALS = [
+  {
+    ticker: "DELL",
+    company: "Dell Technologies",
+    level: 1,
+    trigger: "Stock Purchase",
+    date: "Feb 9, 2026",
+    details: "Congress member purchased $3.0M+ of DELL stock at $126.01 per share.",
+    levelClass: "",
+  },
+  {
+    ticker: "DELL",
+    company: "Dell Technologies",
+    level: 2,
+    trigger: "Endorsement",
+    date: "Feb 18, 2026",
+    details: "Second signal \u2014 Trump told rally crowd to go out and buy a Dell computer. Upgraded from L1.",
+    levelClass: "",
+  },
+  {
+    ticker: "DELL",
+    company: "Dell Technologies",
+    level: 3,
+    trigger: "Endorsement",
+    date: "May 7, 2026",
+    details: "Third signal added \u2014 Trump again endorsed Dell at White House Mothers Day event. Stock purchase + 2 endorsements.",
+    levelClass: "signal-l3",
+  },
+  {
+    ticker: "DELL",
+    company: "Dell Technologies",
+    level: 4,
+    trigger: "Convergence",
+    date: "May 26, 2026",
+    details: "4 signals converged: $3M stock purchase, two endorsements, and a $9.7B Pentagon contract.",
+    levelClass: "signal-l4",
+  },
+];
+
+const LEVEL_PILL: Record<number, string> = {
+  1: "pill-dim",
+  2: "pill-orange",
+  3: "pill-purple",
+  4: "pill-green",
+};
+
+const TRIGGER_PILL: Record<string, string> = {
+  Convergence: "pill-dim",
+  Endorsement: "pill-orange",
+  "Stock Purchase": "pill-green",
+  Catalyst: "pill-amber",
+};
+
+function ExampleFeed() {
   return (
-    <div className="signal-card-wrap signal-l4" style={{ maxWidth: "640px", margin: "0 auto" }}>
-      <div className="signal-card" style={{ padding: "16px 16px 16px 20px" }}>
-        {/* Header row */}
-        <div className="flex items-center gap-3 mb-2 flex-wrap">
-          <span
-            className="font-display text-2xl tracking-tight"
-            style={{ color: "var(--accent-orange)" }}
-          >
-            DELL
-          </span>
-          <span className="text-sm" style={{ color: "var(--text-dim)", fontWeight: 400 }}>
-            Dell Technologies
-          </span>
-          <span className="pill pill-green" style={{ padding: "3px 12px", fontSize: "12px", fontWeight: 700 }}>
-            L4
-          </span>
-          <span className="pill pill-dim" style={{ padding: "3px 12px", fontSize: "11px" }}>
-            Convergence
-          </span>
-          <span className="font-data" style={{ fontSize: "10px", color: "var(--text-dim)" }}>
-            4 events
-          </span>
-        </div>
-
-        {/* Event timeline */}
-        <div
-          className="flex flex-col gap-0 mt-3 pt-3"
-          style={{ borderTop: "1px solid var(--border-subtle)" }}
-        >
-          <div
-            className="font-data text-xs uppercase tracking-wider mb-2"
-            style={{ color: "var(--text-dim)", fontSize: "10px" }}
-          >
-            Event History
-          </div>
-
-          {/* Catalyst */}
-          <div className="flex items-start gap-3" style={{ padding: "6px 0", position: "relative" }}>
-            <div style={{ position: "absolute", left: "9px", top: "22px", bottom: "-6px", width: "1px", background: "var(--border)" }} />
-            <div className="flex items-center justify-center flex-shrink-0" style={{
-              width: "20px", height: "20px", borderRadius: "50%",
-              background: "rgba(255, 165, 2, 0.12)", fontSize: "10px", color: "var(--amber)", lineHeight: 1,
-            }}>&#x26A1;</div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-data" style={{ fontSize: "11px", color: "var(--text-secondary)", fontWeight: 600 }}>May 26, 2026</span>
-                <span className="pill pill-amber" style={{ padding: "2px 8px", fontSize: "9px" }}>Catalyst</span>
+    <div>
+      <div className="flex flex-col gap-3 stagger text-left">
+        {EXAMPLE_SIGNALS.map((signal, i) => (
+          <div key={i} className={`signal-card-wrap fade-up${signal.levelClass ? ` ${signal.levelClass}` : ""}`}>
+            <div className="signal-card" style={{ padding: "14px 14px 14px 18px" }}>
+              {/* Header row */}
+              <div className="flex items-center gap-3 mb-1 flex-wrap">
+                <span
+                  className="font-display text-xl tracking-tight"
+                  style={{ color: "var(--accent-orange)" }}
+                >
+                  {signal.ticker}
+                </span>
+                <span className="text-xs" style={{ color: "var(--text-dim)", fontWeight: 400 }}>
+                  {signal.company}
+                </span>
+                <span
+                  className={`pill ${LEVEL_PILL[signal.level] ?? "pill-dim"}`}
+                  style={{ padding: "2px 10px", fontSize: "11px", fontWeight: 700 }}
+                >
+                  L{signal.level}
+                </span>
+                <span
+                  className={`pill ${TRIGGER_PILL[signal.trigger] ?? "pill-dim"}`}
+                  style={{ padding: "2px 10px", fontSize: "10px" }}
+                >
+                  {signal.trigger}
+                </span>
+                <span
+                  className="font-data text-xs ml-auto"
+                  style={{ color: "var(--text-dim)" }}
+                >
+                  {signal.date}
+                </span>
               </div>
-              <p className="text-sm mt-1" style={{ color: "var(--text-secondary)", lineHeight: "1.5" }}>
-                Dell secured a $9.7 billion five-year Pentagon software deal
+              {/* Details */}
+              <p
+                className="text-sm"
+                style={{ color: "var(--text-secondary)", lineHeight: "1.6" }}
+              >
+                {signal.details}
               </p>
             </div>
           </div>
-
-          {/* Endorsement */}
-          <div className="flex items-start gap-3" style={{ padding: "6px 0", position: "relative" }}>
-            <div style={{ position: "absolute", left: "9px", top: "22px", bottom: "-6px", width: "1px", background: "var(--border)" }} />
-            <div className="flex items-center justify-center flex-shrink-0" style={{
-              width: "20px", height: "20px", borderRadius: "50%",
-              background: "rgba(255, 107, 44, 0.12)", fontSize: "10px", color: "var(--accent-orange-light)", lineHeight: 1,
-            }}>&#x2605;</div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-data" style={{ fontSize: "11px", color: "var(--text-secondary)", fontWeight: 600 }}>May 7, 2026</span>
-                <span className="pill pill-orange" style={{ padding: "2px 8px", fontSize: "9px" }}>Endorsement</span>
-              </div>
-              <p className="text-sm mt-1" style={{ color: "var(--text-secondary)", lineHeight: "1.5" }}>
-                Trump again endorsed Dell at White House Mothers Day event
-              </p>
-            </div>
-          </div>
-
-          {/* Endorsement 2 */}
-          <div className="flex items-start gap-3" style={{ padding: "6px 0", position: "relative" }}>
-            <div style={{ position: "absolute", left: "9px", top: "22px", bottom: "-6px", width: "1px", background: "var(--border)" }} />
-            <div className="flex items-center justify-center flex-shrink-0" style={{
-              width: "20px", height: "20px", borderRadius: "50%",
-              background: "rgba(255, 107, 44, 0.12)", fontSize: "10px", color: "var(--accent-orange-light)", lineHeight: 1,
-            }}>&#x2605;</div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-data" style={{ fontSize: "11px", color: "var(--text-secondary)", fontWeight: 600 }}>Feb 18, 2026</span>
-                <span className="pill pill-orange" style={{ padding: "2px 8px", fontSize: "9px" }}>Endorsement</span>
-              </div>
-              <p className="text-sm mt-1" style={{ color: "var(--text-secondary)", lineHeight: "1.5" }}>
-                Trump told rally crowd to go out and buy a Dell computer
-              </p>
-            </div>
-          </div>
-
-          {/* Stock Purchase */}
-          <div className="flex items-start gap-3" style={{ padding: "6px 0" }}>
-            <div className="flex items-center justify-center flex-shrink-0" style={{
-              width: "20px", height: "20px", borderRadius: "50%",
-              background: "rgba(46, 213, 115, 0.12)", fontSize: "10px", color: "var(--green)", lineHeight: 1,
-            }}>&#x25B2;</div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-data" style={{ fontSize: "11px", color: "var(--text-secondary)", fontWeight: 600 }}>Feb 9, 2026</span>
-                <span className="pill pill-green" style={{ padding: "2px 8px", fontSize: "9px" }}>Stock Purchase</span>
-              </div>
-              <p className="text-sm mt-1" style={{ color: "var(--text-secondary)", lineHeight: "1.5" }}>
-                Stock purchase: $3.0M+ — Congress member bought DELL
-              </p>
-              <span className="font-data" style={{ fontSize: "11px", color: "var(--green)", marginTop: "2px", display: "inline-block" }}>
-                Price at purchase: $126.01
-              </span>
-            </div>
-          </div>
-        </div>
+        ))}
       </div>
     </div>
   );
@@ -123,7 +111,7 @@ export default function Home() {
   return (
     <div className="flex flex-col flex-1">
       <div
-        style={{ maxWidth: "960px" }}
+        style={{ maxWidth: "640px" }}
         className="mx-auto w-full px-6 py-8 md:py-12"
       >
         <Show when="signed-out">
@@ -189,17 +177,17 @@ export default function Home() {
               </h2>
               <p
                 className="text-sm mb-8"
-                style={{ color: "var(--text-secondary)", maxWidth: "400px", margin: "0 auto 32px", lineHeight: "1.7" }}
+                style={{ color: "var(--text-secondary)", maxWidth: "480px", margin: "0 auto 32px", lineHeight: "1.7" }}
               >
                 We scan multiple data sources and score each ticker
-                from L1 (single signal) to L4 (full convergence).
+                from Level 1 (single signal) to Level 4 (full convergence).
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
+              <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 {[
-                  { icon: "📡", title: "Scan", desc: "Truth Social, RSS news feeds, and SEC filings monitored continuously" },
-                  { icon: "🧠", title: "Analyze", desc: "AI identifies endorsements, visits, stock purchases, and catalysts" },
-                  { icon: "📊", title: "Score", desc: "Signals converge into L1–L4 levels based on strength and overlap" },
+                  { icon: "\u{1F4E1}", title: "Scan", desc: "Truth Social, RSS news feeds, and SEC filings monitored continuously" },
+                  { icon: "\u{1F9E0}", title: "Analyze", desc: "We identify endorsements, site and CEO visits, stock purchases, and policy catalysts" },
+                  { icon: "\u{1F4CA}", title: "Score", desc: "Signals progress and converge over time, building strength as the MAGA market maker does his thing" },
                 ].map((step, i) => (
                   <div
                     key={i}
@@ -226,44 +214,207 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Signal example */}
-            <div className="w-full fade-up" style={{ animationDelay: "250ms" }}>
+            {/* The Pattern */}
+            <div
+              className="w-full mt-16 fade-up"
+              style={{ animationDelay: "215ms" }}
+            >
+              <h2
+                className="font-display text-xl mb-3"
+                style={{ color: "var(--text-primary)" }}
+              >
+                The Pattern
+              </h2>
+              <p
+                className="text-sm mb-6"
+                style={{ color: "var(--text-secondary)", maxWidth: "480px", margin: "0 auto 24px", lineHeight: "1.7" }}
+              >
+                A repeating cycle has emerged around Trump-linked stocks.
+                The sequence typically looks like this:
+              </p>
+
+              <div
+                className="text-left mb-6"
+                style={{
+                  background: "var(--bg-surface)",
+                  borderRadius: "10px",
+                  padding: "20px",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                <div className="flex flex-col gap-4">
+                  {[
+                    { step: "1", color: "var(--green)", text: "The Commander in Pump quietly buys shares, disclosed weeks later in financial filings." },
+                    { step: "2", color: "var(--accent-orange)", text: "He then publicly endorses the company \u2014 on Truth Social, at rallies, or at White House events." },
+                    { step: "3", color: "var(--amber)", text: "A government contract, policy decision, or regulatory move benefits the company." },
+                    { step: "4", color: "var(--accent-purple-light)", text: "The stock moves. The early signals gave days or weeks of lead time before the price fully reacted." },
+                  ].map((item) => (
+                    <div key={item.step} className="flex gap-3 items-start">
+                      <span
+                        className="font-display flex-shrink-0"
+                        style={{
+                          color: item.color,
+                          fontSize: "18px",
+                          width: "24px",
+                          textAlign: "center",
+                          lineHeight: "1.4",
+                        }}
+                      >
+                        {item.step}
+                      </span>
+                      <p className="text-sm" style={{ color: "var(--text-secondary)", lineHeight: "1.6" }}>
+                        {item.text}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <p
+                className="text-sm"
+                style={{ color: "var(--text-secondary)", maxWidth: "480px", margin: "0 auto", lineHeight: "1.7" }}
+              >
+                Trump Pump tracks every step of this cycle in real time,
+                alerting you along the way so you can see the pattern forming before it completes.
+              </p>
+            </div>
+
+            {/* Signal levels explanation */}
+            <div className="w-full mt-16 fade-up" style={{ animationDelay: "225ms" }}>
+              <h2
+                className="font-display text-xl mb-3"
+                style={{ color: "var(--text-primary)" }}
+              >
+                Signal Levels
+              </h2>
+              <p
+                className="text-sm mb-6"
+                style={{ color: "var(--text-secondary)", maxWidth: "480px", margin: "0 auto 24px", lineHeight: "1.7" }}
+              >
+                As more signals accumulate for a ticker, its level increases.
+                Higher signal levels show more conviction from Trump around that ticker over time.
+              </p>
+
+              <div className="flex flex-col gap-3 text-left">
+                {[
+                  { level: 1, pill: "pill-dim", label: "Single Signal", desc: "One event detected \u2014 a stock purchase, endorsement, or catalyst." },
+                  { level: 2, pill: "pill-orange", label: "Confirmation", desc: "Two different signal types reinforce each other." },
+                  { level: 3, pill: "pill-purple", label: "Strong Signal", desc: "Three or more signals overlap \u2014 pattern is forming." },
+                  { level: 4, pill: "pill-green", label: "Full Convergence", desc: "Multiple signal types align \u2014 highest conviction." },
+                ].map((item) => (
+                  <div
+                    key={item.level}
+                    style={{
+                      background: "var(--bg-surface)",
+                      borderRadius: "10px",
+                      padding: "12px 16px",
+                      border: "1px solid var(--border-subtle)",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "12px",
+                    }}
+                  >
+                    <span
+                      className={`pill ${item.pill}`}
+                      style={{ padding: "3px 12px", fontSize: "12px", fontWeight: 700, flexShrink: 0 }}
+                    >
+                      L{item.level}
+                    </span>
+                    <div>
+                      <span
+                        className="font-display text-sm"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        {item.label}
+                      </span>
+                      <span className="text-xs" style={{ color: "var(--text-secondary)", marginLeft: "8px" }}>
+                        {item.desc}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Example feed */}
+            <div className="w-full mt-16 fade-up" style={{ animationDelay: "250ms" }}>
               <h2
                 className="font-display text-xl mb-2"
                 style={{ color: "var(--text-primary)" }}
               >
-                Real Signal Example
+                Example Feed
               </h2>
               <p
                 className="text-sm mb-6"
-                style={{ color: "var(--text-secondary)" }}
+                style={{ color: "var(--text-secondary)", maxWidth: "480px", margin: "0 auto 24px", lineHeight: "1.7" }}
               >
-                This L4 signal combined a $3M stock purchase, two endorsements, and a $9.7B Pentagon contract.
+                Watch how DELL progressed from a single stock purchase (L1)
+                to full convergence (L4) as endorsements and a Pentagon
+                contract stacked up over three months.
               </p>
-              <div className="text-left">
-                <SignalExample />
+              <ExampleFeed />
+            </div>
+
+            {/* Real-time notifications */}
+            <div
+              className="w-full mt-16 fade-up"
+              style={{ animationDelay: "275ms" }}
+            >
+              <h2
+                className="font-display text-xl mb-3"
+                style={{ color: "var(--text-primary)" }}
+              >
+                Get Notified in Real Time
+              </h2>
+              <p
+                className="text-sm mb-6"
+                style={{ color: "var(--text-secondary)", maxWidth: "480px", margin: "0 auto 24px", lineHeight: "1.7" }}
+              >
+                Don&apos;t wait to check the feed. As each event happens, we send you
+                an alert so you never miss a signal.
+              </p>
+
+              <div className="flex flex-col gap-3 text-left">
+                {[
+                  { icon: "\u{1F4E7}", title: "Email Alerts", desc: "Get a summary delivered to your inbox when a new signal fires or an existing ticker levels up." },
+                  { icon: "\u{1F514}", title: "Push Notifications", desc: "Instant push alerts straight to your phone \u2014 know within minutes of a Truth Social post, filing, or catalyst." },
+                  { icon: "\u{1F4C8}", title: "Level-Up Alerts", desc: "Get notified when a ticker progresses from L1 to L2, L3, or hits full L4 convergence." },
+                ].map((item, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      background: "var(--bg-surface)",
+                      borderRadius: "10px",
+                      padding: "14px 16px",
+                      border: "1px solid var(--border-subtle)",
+                      display: "flex",
+                      alignItems: "start",
+                      gap: "12px",
+                    }}
+                  >
+                    <span style={{ fontSize: "20px", flexShrink: 0, lineHeight: "1.4" }}>{item.icon}</span>
+                    <div>
+                      <span
+                        className="font-display text-sm"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        {item.title}
+                      </span>
+                      <p className="text-xs mt-1" style={{ color: "var(--text-secondary)", lineHeight: "1.6" }}>
+                        {item.desc}
+                      </p>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
             {/* Pricing */}
             <div
               className="w-full mt-16 fade-up"
-              style={{ animationDelay: "300ms" }}
+              style={{ animationDelay: "300ms", scrollMarginTop: "80px" }}
               id="pricing"
             >
-              <h2
-                className="font-display text-xl mb-2"
-                style={{ color: "var(--text-primary)" }}
-              >
-                Get Started
-              </h2>
-              <p
-                className="text-sm mb-8"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                Sign up to access the full signal feed with real-time alerts.
-              </p>
-
               <PricingCard />
             </div>
 
