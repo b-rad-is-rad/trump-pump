@@ -1,15 +1,10 @@
 import type { Metadata } from "next";
 import { ClerkProvider, SignInButton, Show, UserButton } from "@clerk/nextjs";
-import { dark } from "@clerk/themes";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Trump Pump",
   description: "Trump stock signal feed",
-};
-
-const clerkAppearance = {
-  baseTheme: dark,
 };
 
 export default function RootLayout({
@@ -20,7 +15,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full scroll-smooth dark">
       <body className="min-h-full flex flex-col">
-        <ClerkProvider appearance={clerkAppearance}>
+        <ClerkProvider>
           {/* Top gradient line */}
           <div
             style={{
