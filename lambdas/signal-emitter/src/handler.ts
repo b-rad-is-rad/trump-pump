@@ -435,7 +435,7 @@ async function emitMacroSignal(macro: MacroDetails, databaseUrl: string): Promis
   const signal: SignalResult = {
     level: 1,
     trigger: "macro_bullish",
-    title: `SPY — Macro Bullish [L1]`,
+    title: `SPY — Macro Event [L1]`,
     details: `${macro.reasoning}\n\n"${macro.quote}"`,
     triggerDate: macro.event_date,
     triggerEventDate: macro.event_date,

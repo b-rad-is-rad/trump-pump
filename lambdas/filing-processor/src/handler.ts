@@ -123,9 +123,14 @@ async function extractTextFromPdf(pdfBuffer: Buffer): Promise<string> {
   return fullText;
 }
 
-const EXTRACTION_PROMPT = `Analyze the following extracted text from an OGE Form 278-T financial disclosure. Extract ALL transactions (purchases and sales) with an amount of $500,001 or higher.
+const EXTRACTION_PROMPT = `Analyze the following extracted text from an OGE Form 278-T financial disclosure. Extract ALL stock transactions (purchases and sales) with an amount of $500,001 or higher.
 
-For each transaction, provide:
+IMPORTANT: Only include STOCK transactions. Skip any line items that are bonds, notes, or fixed-income instruments. Indicators of bonds/notes to EXCLUDE:
+- Contains a percentage/coupon rate (e.g., "4.5%", "3.875%")
+- Contains "NOTES", "DUE", "BOND", "DEBENTURE", "TREASURY", "T-BILL", "T-NOTE"
+- Contains a maturity date pattern (e.g., "DUE 2030", "NOTES 2028")
+
+For each stock transaction, provide:
 - ticker: The stock ticker symbol (e.g., NVDA, MSFT, AAPL). For ETFs, use the correct ETF ticker (e.g., VOO, SPY, IVV). You must map the company/fund name to its correct ticker.
 - description: The name as it appears in the filing
 - type: "purchase" or "sale"
@@ -142,7 +147,7 @@ The amount ranges used in 278-T forms are:
 Respond with ONLY a JSON array, no markdown fences, no explanation. Example:
 [{"ticker":"NVDA","description":"NVIDIA CORP","type":"purchase","transaction_date":"2026-02-10","amount_range_min":1000001,"amount_range_max":5000000}]
 
-Be thorough - scan the entire text. Include ALL transactions >= $500,001.`;
+Be thorough - scan the entire text. Include ALL stock transactions >= $500,001.`;
 
 async function extractTrades(pdfBuffer: Buffer, fileDate: string): Promise<FilingTrade[]> {
   const client = initAnthropic();
@@ -176,16 +181,26 @@ async function extractTrades(pdfBuffer: Buffer, fileDate: string): Promise<Filin
 
   const rawTrades: Omit<FilingTrade, "file_date" | "ticker_price_on_transaction_date">[] = JSON.parse(arrayMatch[0]);
 
+  // Filter out bonds/notes that slipped through the prompt
+  const BOND_PATTERN = /\b(NOTES?|DUE|BONDS?|DEBENTURES?|TREASURY|T-BILL|T-NOTE)\b|\d+\.\d+\s*%/i;
+  const stockTrades = rawTrades.filter((t) => {
+    if (BOND_PATTERN.test(t.description)) {
+      console.log(`Filtered out bond/note: ${t.description}`);
+      return false;
+    }
+    return true;
+  });
+
   // Deduplicate by unique key
   const seen = new Set<string>();
-  const trades = rawTrades.filter((t) => {
+  const trades = stockTrades.filter((t) => {
     const key = `${t.ticker}#${t.transaction_date}#${t.type}#${t.amount_range_min}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
 
-  console.log(`Extracted ${rawTrades.length} trades, ${trades.length} unique >= $500K`);
+  console.log(`Extracted ${rawTrades.length} trades, filtered ${rawTrades.length - stockTrades.length} bonds/notes, ${trades.length} unique stock trades >= $500K`);
 
   return trades.map((t) => ({
     ...t,
