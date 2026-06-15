@@ -1,11 +1,15 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
 import { getSSMParam } from "../../shared/ssm";
 import { neon } from "@neondatabase/serverless";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const ses = new SESClient({});
 
 const SSM_PREFIX = "/trump-pump";
+const FROM_EMAIL = "alerts@trump-pump.lol";
+const SITE_URL = "https://trump-pump.lol";
 const EVENTS_TABLE = process.env.EVENTS_TABLE || "trump-pump-events";
 const EVENTS_DATE_INDEX = process.env.EVENTS_DATE_INDEX || "ticker-event-date-index";
 
@@ -391,6 +395,183 @@ async function sendPushoverAlert(
   }
 }
 
+// --- Email Notifications ---
+
+interface ClerkUser {
+  id: string;
+  email_addresses: Array<{
+    email_address: string;
+    id: string;
+  }>;
+  primary_email_address_id: string;
+}
+
+async function getSubscriberEmails(clerkSecretKey: string): Promise<string[]> {
+  const emails: string[] = [];
+  let offset = 0;
+  const limit = 100;
+
+  while (true) {
+    const res = await fetch(
+      `https://api.clerk.com/v1/users?limit=${limit}&offset=${offset}`,
+      {
+        headers: { Authorization: `Bearer ${clerkSecretKey}` },
+      }
+    );
+
+    if (!res.ok) {
+      console.error(`Clerk API error: ${res.status} ${await res.text()}`);
+      break;
+    }
+
+    const users: ClerkUser[] = await res.json();
+    if (users.length === 0) break;
+
+    for (const user of users) {
+      const primary = user.email_addresses.find(
+        (e) => e.id === user.primary_email_address_id
+      );
+      if (primary) {
+        emails.push(primary.email_address);
+      }
+    }
+
+    if (users.length < limit) break;
+    offset += limit;
+  }
+
+  return emails;
+}
+
+function buildSignalEmailHtml(ticker: string, signal: SignalResult): string {
+  const levelColors: Record<number, string> = {
+    1: "#5A5A78",
+    2: "#FF6B2C",
+    3: "#8B5CF6",
+    4: "#2ED573",
+  };
+  const levelLabels: Record<number, string> = {
+    1: "Single Signal",
+    2: "Confirmation",
+    3: "Strong Signal",
+    4: "Full Convergence",
+  };
+
+  const color = levelColors[signal.level] ?? "#5A5A78";
+  const label = levelLabels[signal.level] ?? `Level ${signal.level}`;
+  const detailsHtml = signal.details
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => `<li style="margin-bottom:6px;color:#B0B0C8;font-size:14px;">${escapeHtml(line)}</li>`)
+    .join("");
+
+  return `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#08080C;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#08080C;padding:32px 16px;">
+    <tr><td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+        <!-- Header -->
+        <tr><td style="padding-bottom:24px;">
+          <a href="${SITE_URL}" style="font-size:20px;font-weight:800;letter-spacing:-0.03em;text-decoration:none;background:linear-gradient(135deg,#FF6B2C,#D946A8,#8B5CF6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">TRUMP PUMP</a>
+        </td></tr>
+        <!-- Signal Card -->
+        <tr><td style="background:#16162A;border-radius:10px;border:1px solid ${color};padding:24px;">
+          <!-- Ticker + Level -->
+          <table width="100%" cellpadding="0" cellspacing="0"><tr>
+            <td>
+              <span style="font-size:24px;font-weight:800;color:#FF6B2C;letter-spacing:-0.02em;">${escapeHtml(ticker)}</span>
+              ${signal.companyName ? `<span style="color:#5A5A78;font-size:13px;margin-left:10px;">${escapeHtml(signal.companyName)}</span>` : ""}
+            </td>
+            <td align="right">
+              <span style="display:inline-block;padding:4px 14px;border-radius:999px;font-size:12px;font-weight:700;color:white;background:${color};">L${signal.level} — ${escapeHtml(label)}</span>
+            </td>
+          </tr></table>
+          <!-- Details -->
+          <ul style="margin:16px 0 0 0;padding-left:18px;">
+            ${detailsHtml}
+          </ul>
+          <!-- CTA -->
+          <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;"><tr><td align="center">
+            <a href="${SITE_URL}/feed" style="display:inline-block;padding:12px 32px;background:linear-gradient(135deg,#FF6B2C,#D946A8,#8B5CF6);border-radius:8px;color:white;text-decoration:none;font-weight:600;font-size:14px;">View Signal Feed</a>
+          </td></tr></table>
+        </td></tr>
+        <!-- Footer -->
+        <tr><td style="padding-top:24px;text-align:center;">
+          <p style="color:#3A3A56;font-size:11px;margin:0;">
+            You're receiving this because you subscribed to Trump Pump.<br>
+            <a href="${SITE_URL}/pricing" style="color:#5A5A78;">Manage your subscription</a>
+          </p>
+          <p style="color:#3A3A56;font-size:11px;margin:8px 0 0;">
+            Trump Pump is not financial advice. Always do your own research.
+          </p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function sendEmailNotifications(
+  ticker: string,
+  signal: SignalResult
+): Promise<void> {
+  const clerkSecretKey = await getSSMParam(`${SSM_PREFIX}/clerk-secret-key`, true);
+  if (!clerkSecretKey) {
+    console.log("Clerk secret key not found in SSM, skipping email notifications");
+    return;
+  }
+
+  const subscribers = await getSubscriberEmails(clerkSecretKey);
+  if (subscribers.length === 0) {
+    console.log("No subscribers found, skipping email notifications");
+    return;
+  }
+
+  console.log(`Sending email to ${subscribers.length} subscriber(s)`);
+
+  const subject = signal.title;
+  const htmlBody = buildSignalEmailHtml(ticker, signal);
+  const textBody = `${signal.title}\n\n${signal.details}\n\nView the signal feed: ${SITE_URL}/feed`;
+
+  // Send emails in batches of 50 (SES limit per call is 50 destinations)
+  const BATCH_SIZE = 50;
+  for (let i = 0; i < subscribers.length; i += BATCH_SIZE) {
+    const batch = subscribers.slice(i, i + BATCH_SIZE);
+
+    try {
+      await ses.send(
+        new SendEmailCommand({
+          Source: `Trump Pump <${FROM_EMAIL}>`,
+          Destination: {
+            BccAddresses: batch,
+          },
+          Message: {
+            Subject: { Data: subject, Charset: "UTF-8" },
+            Body: {
+              Html: { Data: htmlBody, Charset: "UTF-8" },
+              Text: { Data: textBody, Charset: "UTF-8" },
+            },
+          },
+        })
+      );
+      console.log(`Email batch sent (${batch.length} recipients)`);
+    } catch (err) {
+      console.error(`SES send failed for batch starting at ${i}:`, err);
+    }
+  }
+}
+
 // --- Main ---
 
 async function evaluateSignal(ticker: string, databaseUrl: string): Promise<void> {
@@ -429,6 +610,9 @@ async function evaluateSignal(ticker: string, databaseUrl: string): Promise<void
   if (signal.level >= 2) {
     await sendPushoverAlert(ticker, signal);
   }
+
+  // Send email to all subscribers
+  await sendEmailNotifications(ticker, signal);
 }
 
 async function emitMacroSignal(macro: MacroDetails, databaseUrl: string): Promise<void> {
@@ -461,6 +645,9 @@ async function emitMacroSignal(macro: MacroDetails, databaseUrl: string): Promis
     console.log(`SPY: macro signal unchanged${updated ? " (events backfilled)" : ""}, skipping`);
     return;
   }
+
+  // Send email for new/upgraded macro signals
+  await sendEmailNotifications("SPY", signal);
 }
 
 export async function handler(event: SQSEvent): Promise<void> {
