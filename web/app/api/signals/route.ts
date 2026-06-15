@@ -7,9 +7,12 @@ import { asc, desc, eq, sql, and } from "drizzle-orm";
 
 // GET /api/signals — user-facing, requires Clerk auth
 export async function GET(request: NextRequest) {
-  const { userId } = await auth();
+  const { userId, has } = await auth();
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!has({ plan: "subscriber" })) {
+    return NextResponse.json({ error: "Active subscription required" }, { status: 403 });
   }
 
   const searchParams = request.nextUrl.searchParams;

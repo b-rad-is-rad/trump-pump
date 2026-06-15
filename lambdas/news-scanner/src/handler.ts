@@ -132,12 +132,12 @@ async function analyzeArticle(article: Article): Promise<HaikuResult> {
     messages: [
       {
         role: "user",
-        content: `Analyze this news article for bullish stock signals related to Trump.
+        content: `Analyze this news article for stock-relevant signals related to Trump.
 
 Event types (return ALL that apply):
 - "endorsement" — Trump endorsing or expressing strong positive sentiment toward a specific publicly traded company
 - "visit" — Trump visiting a company, meeting with its CEO/leadership, or touring its facilities
-- "macro_bullish" — Trump taking action or making statements that are broadly bullish for the US stock market (e.g., peace deals, de-escalation, tariff reductions, trade deals, lower interest rates, deregulation). Use ticker "SPY" for these.
+- "macro_bullish" — Trump taking a major policy action or involved in a geopolitical event that could materially affect the US stock market (e.g., peace deals, de-escalation, tariff changes, trade deals, interest rate changes, deregulation). Use ticker "SPY" for these.
 
 An article can match multiple event types (e.g., visiting a company AND endorsing it).
 
@@ -152,18 +152,20 @@ Respond in JSON only (no markdown, no code fences):
   "ticker": "SYMBOL" or null,
   "company_name": "Company Name" or null,
   "signal_rating": 1-3,
-  "reasoning": "brief explanation",
+  "reasoning": "brief factual summary of what happened",
   "event_date": "YYYY-MM-DD"
 }
 
-Rating scale (based on strength of the signal):
-1 = Casual mention or mild positive tone
+Rating scale (based on significance of the event):
+1 = Casual mention or minor statement
 2 = Strong, emphatic statement or clear policy direction
 3 = Major announcement or decisive action taken (e.g., deal signed, strikes cancelled, executive order issued)
 
 For event_date, use the article's publication date in YYYY-MM-DD format.
 
-If the article does not contain a bullish signal, set is_signal to false, event_types to [], ticker to null, and signal_rating to 0.
+IMPORTANT: The "reasoning" field must be a neutral, factual summary of what happened. Do NOT include any opinion on whether the event is bullish, bearish, or how it might affect stock prices. Simply describe the event itself.
+
+If the article does not contain a stock-relevant signal, set is_signal to false, event_types to [], ticker to null, and signal_rating to 0.
 
 Only identify real stock tickers on major US exchanges (NYSE, NASDAQ). For broad market signals, always use "SPY". Be precise with ticker mapping.`,
       },
@@ -254,7 +256,7 @@ async function analyzeCatalyst(article: Article, tracked: TrackedTicker[]): Prom
     messages: [
       {
         role: "user",
-        content: `Analyze this news article for materially bullish developments for any of these companies: ${tickerList}
+        content: `Analyze this news article for material developments affecting any of these companies: ${tickerList}
 
 Look for:
 - Major contract awards or government deals
@@ -275,16 +277,18 @@ Respond in JSON only (no markdown, no code fences):
   "ticker": "SYMBOL" or null,
   "company_name": "Company Name" or null,
   "signal_rating": 1-3,
-  "reasoning": "brief explanation of the bullish development",
+  "reasoning": "brief factual summary of what happened",
   "event_date": "YYYY-MM-DD"
 }
 
 Rating scale:
-1 = Minor positive news (analyst mention, small partnership)
+1 = Minor news (analyst mention, small partnership)
 2 = Significant development (major contract, strong earnings)
 3 = Transformative event (massive deal, regulatory breakthrough)
 
-If the article does not contain a materially bullish catalyst for any of the listed companies, set is_signal to false.
+IMPORTANT: The "reasoning" field must be a neutral, factual summary of what happened. Do NOT include any opinion on whether the event is bullish, bearish, or how it might affect stock prices. Simply describe the event itself.
+
+If the article does not contain a material catalyst for any of the listed companies, set is_signal to false.
 
 IMPORTANT: Only flag genuinely material developments. Routine news or minor mentions should NOT be flagged. The ticker MUST be one of: ${tracked.map(t => t.ticker).join(", ")}`,
       },

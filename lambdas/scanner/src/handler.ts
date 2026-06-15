@@ -60,12 +60,12 @@ async function analyzePost(post: TruthPost): Promise<StockSentiment> {
     messages: [
       {
         role: "user",
-        content: `Analyze this Truth Social post by Donald Trump for bullish stock signals.
+        content: `Analyze this Truth Social post by Donald Trump for stock-relevant signals.
 
 Event types (return ALL that apply):
 - "endorsement" — positive praise or endorsement of a specific publicly traded company
 - "visit" — announcement or mention of visiting a company, meeting with its CEO/leadership, or touring its facilities
-- "macro_bullish" — a statement or action that is broadly bullish for the US stock market (e.g., peace deals, de-escalation, tariff reductions, trade deals, lower interest rates, deregulation). Use ticker "SPY" for these.
+- "macro_bullish" — a major policy action or geopolitical event that could materially affect the US stock market (e.g., peace deals, de-escalation, tariff changes, trade deals, interest rate changes, deregulation). Use ticker "SPY" for these.
 
 A post can match multiple event types (e.g., visiting a company AND endorsing it).
 
@@ -78,16 +78,18 @@ Respond in JSON only (no markdown, no code fences):
   "ticker": "SYMBOL" or null,
   "companyName": "Full Company Name" or null,
   "rating": 1-3,
-  "reasoning": "brief explanation",
+  "reasoning": "brief factual summary of what happened",
   "quote": "the key phrase from the post"
 }
 
-Rating scale (based on strength of Trump's statement):
-1 = Casual mention or mild positive tone
+Rating scale (based on significance of the event):
+1 = Casual mention or minor statement
 2 = Strong, emphatic statement with clear conviction
 3 = Major announcement or decisive action taken (e.g., deal signed, strikes cancelled, executive order issued)
 
-If the post contains no bullish signal, set isSignal to false, eventTypes to [], ticker to null, and rating to 0.
+IMPORTANT: The "reasoning" field must be a neutral, factual summary of what Trump said or did. Do NOT include any opinion on whether the event is bullish, bearish, or how it might affect stock prices. Simply describe the event itself.
+
+If the post contains no stock-relevant signal, set isSignal to false, eventTypes to [], ticker to null, and rating to 0.
 
 Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ). For broad market signals, always use "SPY".`,
       },

@@ -1,6 +1,6 @@
 import { Show } from "@clerk/nextjs";
 import PricingCard from "./components/pricing-card";
-import SignalFeed from "./components/signal-feed";
+import { RedirectToFeed } from "./components/redirect-to-feed";
 
 const EXAMPLE_SIGNALS = [
   {
@@ -412,8 +412,7 @@ export default function Home() {
             {/* Pricing */}
             <div
               className="w-full mt-16 fade-up"
-              style={{ animationDelay: "300ms", scrollMarginTop: "80px" }}
-              id="pricing"
+              style={{ animationDelay: "300ms" }}
             >
               <PricingCard />
             </div>
@@ -435,24 +434,7 @@ export default function Home() {
         </Show>
 
         <Show when="signed-in">
-          {/* Feed header */}
-          <div className="flex items-end justify-between mb-6 fade-up">
-            <div>
-              <h1
-                className="font-display text-3xl md:text-4xl gradient-text"
-              >
-                Pump Watch
-              </h1>
-              <p
-                className="text-sm mt-2"
-                style={{ color: "var(--text-secondary)", fontStyle: "italic" }}
-              >
-                The Art of the Pump
-              </p>
-            </div>
-          </div>
-
-          <SignalFeed />
+          <RedirectToFeed />
         </Show>
       </div>
     </div>

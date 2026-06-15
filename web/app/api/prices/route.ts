@@ -64,9 +64,12 @@ async function fetchPrices(tickers: string[]): Promise<Record<string, PriceResul
 
 // GET /api/prices?tickers=DELL,INTC,TMO
 export async function GET(request: NextRequest) {
-  const { userId } = await auth();
+  const { userId, has } = await auth();
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!has({ plan: "subscriber" })) {
+    return NextResponse.json({ error: "Active subscription required" }, { status: 403 });
   }
 
   const tickersParam = request.nextUrl.searchParams.get("tickers");

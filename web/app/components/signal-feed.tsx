@@ -58,7 +58,7 @@ const TRIGGER_LABELS: Record<string, string> = {
   stock_sell: "Stock Sale",
   endorsement: "Endorsement",
   visit: "Visit",
-  macro_bullish: "Macro Bullish",
+  macro_bullish: "Macro Event",
   catalyst: "Catalyst",
 };
 
