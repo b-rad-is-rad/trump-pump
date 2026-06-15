@@ -10,9 +10,12 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
+  const { userId, has } = await auth();
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!has({ plan: "subscriber" })) {
+    return NextResponse.json({ error: "Active subscription required" }, { status: 403 });
   }
 
   const { id } = await params;

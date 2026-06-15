@@ -10,73 +10,6 @@ export const metadata: Metadata = {
 
 const clerkAppearance = {
   baseTheme: dark,
-  variables: {
-    colorBackground: "#16162A",
-    colorInputBackground: "#0C0C14",
-    colorInputText: "#EEEEF4",
-    colorText: "#FFFFFF",
-    colorTextSecondary: "#C0C0D0",
-    colorPrimary: "#FF6B2C",
-    colorDanger: "#FF4757",
-    colorSuccess: "#2ED573",
-    colorWarning: "#FFA502",
-    borderRadius: "8px",
-    fontFamily: "'Outfit', system-ui, sans-serif",
-    fontSize: "14px",
-  },
-  elements: {
-
-
-
-    card: {
-      backgroundColor: "#16162A",
-      border: "1px solid #3A3A56",
-      borderRadius: "12px",
-      boxShadow: "0 4px 24px rgba(0, 0, 0, 0.4)",
-    },
-    rootBox: {
-      width: "100%",
-    },
-    headerTitle: {
-      fontFamily: "'Outfit', sans-serif",
-      fontWeight: 700,
-    },
-    formButtonPrimary: {
-      background: "linear-gradient(135deg, #FF6B2C, #D946A8, #8B5CF6)",
-      border: "none",
-      fontWeight: 600,
-    },
-    "formButtonPrimary:hover": {
-      filter: "brightness(1.1)",
-    },
-    footerActionLink: {
-      color: "#FF8A52",
-    },
-    identityPreview: {
-      backgroundColor: "#16162A",
-      border: "1px solid #1E1E32",
-    },
-    formFieldInput: {
-      backgroundColor: "#0C0C14",
-      border: "1px solid #1E1E32",
-      color: "#EEEEF4",
-    },
-    "formFieldInput:focus": {
-      borderColor: "rgba(255, 107, 44, 0.45)",
-      boxShadow: "0 0 0 2px rgba(255, 107, 44, 0.06)",
-    },
-    userButtonPopoverCard: {
-      backgroundColor: "#0F0F16",
-      border: "1px solid #1E1E32",
-    },
-    userButtonPopoverActionButton: {
-      color: "#9494B0",
-    },
-    "userButtonPopoverActionButton:hover": {
-      backgroundColor: "#16162A",
-      color: "#EEEEF4",
-    },
-  },
 };
 
 export default function RootLayout({
@@ -85,7 +18,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full scroll-smooth">
+    <html lang="en" className="h-full scroll-smooth dark">
       <body className="min-h-full flex flex-col">
         <ClerkProvider appearance={clerkAppearance}>
           {/* Top gradient line */}
@@ -97,11 +30,12 @@ export default function RootLayout({
           />
 
           <header
-            className="sticky top-0 z-50"
+            className="sticky top-0"
             style={{
               background: "rgba(8, 8, 12, 0.8)",
               backdropFilter: "blur(20px) saturate(180%)",
               borderBottom: "1px solid var(--border-subtle)",
+              zIndex: 10,
             }}
           >
             <div
@@ -109,9 +43,9 @@ export default function RootLayout({
               className="mx-auto px-6 py-4 flex items-center justify-between"
             >
               <div className="flex items-center gap-4">
-                <span className="font-display text-xl gradient-text tracking-tight">
+                <a href="/" className="font-display text-xl gradient-text tracking-tight" style={{ textDecoration: "none" }}>
                   TRUMP PUMP
-                </span>
+                </a>
               </div>
 
               <div className="flex items-center gap-3">
@@ -122,7 +56,7 @@ export default function RootLayout({
                         Sign In
                       </button>
                     </SignInButton>
-                    <a href="#pricing" className="btn-gradient" style={{ padding: "6px 16px", fontSize: "12px", textDecoration: "none", color: "white" }}>
+                    <a href="/pricing" className="btn-gradient" style={{ padding: "6px 16px", fontSize: "12px", textDecoration: "none", color: "white" }}>
                       Sign Up
                     </a>
                   </div>
@@ -134,7 +68,7 @@ export default function RootLayout({
             </div>
           </header>
 
-          <main className="flex-1 relative" style={{ zIndex: 1 }}>
+          <main className="flex-1">
             {children}
           </main>
 

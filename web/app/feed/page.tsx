@@ -3,9 +3,12 @@ import { redirect } from "next/navigation";
 import SignalFeed from "../components/signal-feed";
 
 export default async function FeedPage() {
-  const { userId } = await auth();
+  const { userId, has } = await auth();
   if (!userId) {
     redirect("/");
+  }
+  if (!has({ plan: "subscriber" })) {
+    redirect("/pricing");
   }
 
   return (
