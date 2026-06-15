@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ClerkProvider, SignInButton, SignUpButton, Show, UserButton } from "@clerk/nextjs";
+import { ClerkProvider, SignInButton, Show, UserButton } from "@clerk/nextjs";
 import { dark } from "@clerk/themes";
 import "./globals.css";
 
@@ -85,7 +85,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full">
+    <html lang="en" className="h-full scroll-smooth">
       <body className="min-h-full flex flex-col">
         <ClerkProvider appearance={clerkAppearance}>
           {/* Top gradient line */}
@@ -117,12 +117,14 @@ export default function RootLayout({
               <div className="flex items-center gap-3">
                 <Show when="signed-out">
                   <div className="flex gap-2">
-                    <div className="btn-ghost" style={{ padding: "6px 14px", fontSize: "12px" }}>
-                      <SignInButton />
-                    </div>
-                    <div className="btn-gradient" style={{ padding: "6px 16px", fontSize: "12px" }}>
-                      <SignUpButton />
-                    </div>
+                    <SignInButton>
+                      <button className="btn-ghost" style={{ padding: "6px 14px", fontSize: "12px" }}>
+                        Sign In
+                      </button>
+                    </SignInButton>
+                    <a href="#pricing" className="btn-gradient" style={{ padding: "6px 16px", fontSize: "12px", textDecoration: "none", color: "white" }}>
+                      Sign Up
+                    </a>
                   </div>
                 </Show>
                 <Show when="signed-in">

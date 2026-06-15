@@ -13,24 +13,22 @@ export default function PricingCard() {
   return (
     <div
       className="signal-card-wrap"
-      style={{ maxWidth: "400px", margin: "0 auto" }}
     >
       <div
         className="signal-card"
         style={{ padding: "32px 28px", textAlign: "center" }}
       >
         <div
-          className="font-display text-lg mb-1"
+          className="font-display text-xl mb-2"
           style={{ color: "var(--text-primary)" }}
         >
-          Trump Pumper
+          Get In On The Pump
         </div>
         <p
           className="text-sm mb-5"
-          style={{ color: "var(--text-primary)", opacity: 0.7, lineHeight: "1.6" }}
+          style={{ color: "var(--text-secondary)", lineHeight: "1.6" }}
         >
-          Real-time stock signals from Trump&apos;s Truth Social posts,
-          news coverage, and financial filings.
+          Sign up to access the full signal feed with real-time alerts.
         </p>
 
         {/* Billing toggle */}
@@ -125,10 +123,11 @@ export default function PricingCard() {
           style={{ padding: "0 8px" }}
         >
           {[
-            "Full signal feed with L1–L4 scoring",
-            "Real-time event timeline per signal",
-            "Current stock prices and purchase prices",
-            "Email and push notifications",
+            "Real-time email and push notifications (SMS coming soon!)",
+            "Full signal feed with searchable history",
+            "Filter by ticker, signal level, or event type",
+            "Event timeline showing how signals converge",
+            "Live stock prices and purchase price tracking",
           ].map((feature, i) => (
             <div key={i} className="flex items-center gap-3">
               <span style={{ color: "var(--accent-orange)", fontSize: "14px" }}>
