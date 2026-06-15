@@ -87,7 +87,7 @@ export default function RootLayout({
                 className="text-xs"
                 style={{ color: "var(--text-muted)" }}
               >
-                &copy; 2025 Trump Pump
+                &copy; 2026 Trump Pump
               </span>
             </div>
           </footer>

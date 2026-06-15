@@ -412,8 +412,7 @@ export default function Home() {
             {/* Pricing */}
             <div
               className="w-full mt-16 fade-up"
-              style={{ animationDelay: "300ms", scrollMarginTop: "80px" }}
-              id="pricing"
+              style={{ animationDelay: "300ms" }}
             >
               <PricingCard />
             </div>

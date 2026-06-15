@@ -37,7 +37,7 @@ export default function PricingCard() {
           className="font-data text-xs mb-6"
           style={{ color: "var(--text-dim)" }}
         >
-          Billed monthly
+          Billed monthly &middot; Cancel anytime
         </p>
 
         {/* Features */}
