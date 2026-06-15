@@ -407,6 +407,7 @@ interface ClerkUser {
 }
 
 async function getSubscriberEmails(clerkSecretKey: string): Promise<string[]> {
+  const headers = { Authorization: `Bearer ${clerkSecretKey}` };
   const emails: string[] = [];
   let offset = 0;
   const limit = 100;
@@ -414,9 +415,7 @@ async function getSubscriberEmails(clerkSecretKey: string): Promise<string[]> {
   while (true) {
     const res = await fetch(
       `https://api.clerk.com/v1/users?limit=${limit}&offset=${offset}`,
-      {
-        headers: { Authorization: `Bearer ${clerkSecretKey}` },
-      }
+      { headers }
     );
 
     if (!res.ok) {
@@ -427,12 +426,35 @@ async function getSubscriberEmails(clerkSecretKey: string): Promise<string[]> {
     const users: ClerkUser[] = await res.json();
     if (users.length === 0) break;
 
-    for (const user of users) {
-      const primary = user.email_addresses.find(
-        (e) => e.id === user.primary_email_address_id
+    // Check subscriptions in parallel (batches of 10 to avoid rate limits)
+    const CONCURRENCY = 10;
+    for (let i = 0; i < users.length; i += CONCURRENCY) {
+      const batch = users.slice(i, i + CONCURRENCY);
+      const results = await Promise.all(
+        batch.map(async (user) => {
+          try {
+            const subRes = await fetch(
+              `https://api.clerk.com/v1/users/${user.id}/billing/subscription`,
+              { headers }
+            );
+            if (!subRes.ok) return null;
+            const sub = await subRes.json();
+            const isActive = sub.status === "active" &&
+              sub.subscription_items?.some(
+                (item: any) => item.plan?.slug === "subscriber" && item.status === "active"
+              );
+            if (!isActive) return null;
+            const primary = user.email_addresses.find(
+              (e) => e.id === user.primary_email_address_id
+            );
+            return primary?.email_address ?? null;
+          } catch {
+            return null;
+          }
+        })
       );
-      if (primary) {
-        emails.push(primary.email_address);
+      for (const email of results) {
+        if (email) emails.push(email);
       }
     }
 
@@ -472,39 +494,40 @@ function buildSignalEmailHtml(ticker: string, signal: SignalResult): string {
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#08080C;padding:32px 16px;">
     <tr><td align="center">
       <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+        <!-- Gradient line -->
+        <tr><td style="height:2px;background:linear-gradient(90deg,#FF6B2C,#D946A8,#8B5CF6);"></td></tr>
         <!-- Header -->
-        <tr><td style="padding-bottom:24px;">
-          <a href="${SITE_URL}" style="font-size:20px;font-weight:800;letter-spacing:-0.03em;text-decoration:none;background:linear-gradient(135deg,#FF6B2C,#D946A8,#8B5CF6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">TRUMP PUMP</a>
+        <tr><td style="padding:20px 0 24px;">
+          <span style="font-size:18px;font-weight:800;letter-spacing:-0.03em;color:#FF6B2C;">TRUMP PUMP</span>
         </td></tr>
         <!-- Signal Card -->
-        <tr><td style="background:#16162A;border-radius:10px;border:1px solid ${color};padding:24px;">
-          <!-- Ticker + Level -->
-          <table width="100%" cellpadding="0" cellspacing="0"><tr>
-            <td>
-              <span style="font-size:24px;font-weight:800;color:#FF6B2C;letter-spacing:-0.02em;">${escapeHtml(ticker)}</span>
-              ${signal.companyName ? `<span style="color:#5A5A78;font-size:13px;margin-left:10px;">${escapeHtml(signal.companyName)}</span>` : ""}
-            </td>
-            <td align="right">
-              <span style="display:inline-block;padding:4px 14px;border-radius:999px;font-size:12px;font-weight:700;color:white;background:${color};">L${signal.level} — ${escapeHtml(label)}</span>
-            </td>
-          </tr></table>
+        <tr><td style="background:#16162A;border-radius:10px;border:1px solid #1E1E32;padding:24px;">
+          <!-- Ticker -->
+          <div style="margin-bottom:4px;">
+            <span style="font-size:22px;font-weight:800;color:#FF6B2C;letter-spacing:-0.02em;">${escapeHtml(ticker)}</span>
+            ${signal.companyName ? `<span style="color:#5A5A78;font-size:13px;margin-left:10px;">${escapeHtml(signal.companyName)}</span>` : ""}
+          </div>
+          <!-- Level badge -->
+          <div style="margin-bottom:16px;">
+            <span style="display:inline-block;padding:3px 12px;border-radius:999px;font-size:11px;font-weight:700;color:white;background:${color};">L${signal.level} &mdash; ${escapeHtml(label)}</span>
+          </div>
           <!-- Details -->
-          <ul style="margin:16px 0 0 0;padding-left:18px;">
+          <ul style="margin:0 0 20px 0;padding-left:18px;">
             ${detailsHtml}
           </ul>
           <!-- CTA -->
-          <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;"><tr><td align="center">
-            <a href="${SITE_URL}/feed" style="display:inline-block;padding:12px 32px;background:linear-gradient(135deg,#FF6B2C,#D946A8,#8B5CF6);border-radius:8px;color:white;text-decoration:none;font-weight:600;font-size:14px;">View Signal Feed</a>
+          <table cellpadding="0" cellspacing="0"><tr><td style="background:linear-gradient(135deg,#FF6B2C,#D946A8,#8B5CF6);border-radius:8px;">
+            <a href="${SITE_URL}/feed" style="display:inline-block;padding:10px 28px;color:white;text-decoration:none;font-weight:600;font-size:13px;">View Signal Feed</a>
           </td></tr></table>
         </td></tr>
         <!-- Footer -->
-        <tr><td style="padding-top:24px;text-align:center;">
+        <tr><td style="padding-top:20px;">
           <p style="color:#3A3A56;font-size:11px;margin:0;">
-            You're receiving this because you subscribed to Trump Pump.<br>
-            <a href="${SITE_URL}/pricing" style="color:#5A5A78;">Manage your subscription</a>
+            You're receiving this because you subscribed to Trump Pump.
+            <a href="${SITE_URL}/pricing" style="color:#5A5A78;">Manage subscription</a>
           </p>
-          <p style="color:#3A3A56;font-size:11px;margin:8px 0 0;">
-            Trump Pump is not financial advice. Always do your own research.
+          <p style="color:#3A3A56;font-size:11px;margin:6px 0 0;">
+            Not financial advice. Always do your own research.
           </p>
         </td></tr>
       </table>
