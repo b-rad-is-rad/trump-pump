@@ -4,8 +4,9 @@ import UserButtonWithNotifications from "./components/user-button-with-notificat
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Trump Pump",
-  description: "Trump stock signal feed",
+  title: "Trump Pump — Real-Time Trump Stock Signals",
+  description:
+    "Track Trump's stock moves in real time. Endorsements, financial disclosures, and policy signals scored and ranked.",
 };
 
 export default function RootLayout({

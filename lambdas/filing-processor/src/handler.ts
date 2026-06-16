@@ -5,6 +5,7 @@ import { getSSMParam } from "../../shared/ssm";
 import { initAnthropic } from "../../shared/anthropic";
 import { writeEvent } from "../../shared/events";
 import { sendSignalGenMessage } from "../../shared/sqs";
+import { validateTicker } from "../../shared/ticker";
 
 const SSM_PREFIX = "/trump-pump";
 const EVENTS_TABLE = process.env.EVENTS_TABLE || "trump-pump-events";
@@ -149,6 +150,27 @@ Respond with ONLY a JSON array, no markdown fences, no explanation. Example:
 
 Be thorough - scan the entire text. Include ALL stock transactions >= $500,001.`;
 
+async function repromptFilingTicker(
+  client: ReturnType<typeof initAnthropic>,
+  trade: { ticker: string; description: string }
+): Promise<string | null> {
+  const response = await client.messages.create({
+    model: "claude-haiku-4-5-20251001",
+    max_tokens: 64,
+    messages: [
+      {
+        role: "user",
+        content: `The ticker "${trade.ticker}" was extracted from a financial disclosure for "${trade.description}" but does not exist on any major US exchange. What is the correct NYSE/NASDAQ ticker symbol? Respond with ONLY the ticker (e.g., "AAPL") or "NONE" if there is no valid ticker.`,
+      },
+    ],
+  });
+
+  let text = response.content[0].type === "text" ? response.content[0].text : "";
+  text = text.trim().toUpperCase();
+  if (text === "NONE" || !text) return null;
+  return validateTicker(text);
+}
+
 async function extractTrades(pdfBuffer: Buffer, fileDate: string): Promise<FilingTrade[]> {
   const client = initAnthropic();
   const pdfText = await extractTextFromPdf(pdfBuffer);
@@ -202,7 +224,29 @@ async function extractTrades(pdfBuffer: Buffer, fileDate: string): Promise<Filin
 
   console.log(`Extracted ${rawTrades.length} trades, filtered ${rawTrades.length - stockTrades.length} bonds/notes, ${trades.length} unique stock trades >= $500K`);
 
-  return trades.map((t) => ({
+  // Validate tickers via Yahoo Finance
+  const validatedTrades: typeof trades = [];
+  for (const trade of trades) {
+    const validTicker = await validateTicker(trade.ticker);
+    if (validTicker) {
+      trade.ticker = validTicker;
+      validatedTrades.push(trade);
+    } else {
+      // Re-prompt to get correct ticker
+      console.log(`Invalid ticker "${trade.ticker}" for "${trade.description}", re-prompting...`);
+      const corrected = await repromptFilingTicker(client, trade);
+      if (corrected) {
+        trade.ticker = corrected;
+        validatedTrades.push(trade);
+      } else {
+        console.log(`Could not resolve ticker for "${trade.description}", skipping`);
+      }
+    }
+  }
+
+  console.log(`${validatedTrades.length} trades with valid tickers (${trades.length - validatedTrades.length} dropped)`);
+
+  return validatedTrades.map((t) => ({
     ...t,
     file_date: fileDate,
     ticker_price_on_transaction_date: null,

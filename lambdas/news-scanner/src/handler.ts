@@ -4,6 +4,7 @@ import { getSSMParam, putSSMParam } from "../../shared/ssm";
 import { initAnthropic } from "../../shared/anthropic";
 import { eventExists, writeEvent } from "../../shared/events";
 import { sendSignalGenMessage } from "../../shared/sqs";
+import { validateTicker } from "../../shared/ticker";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const SSM_PREFIX = "/trump-pump";
@@ -188,6 +189,30 @@ Only identify real stock tickers on major US exchanges (NYSE, NASDAQ). For broad
       event_date: "",
     };
   }
+}
+
+async function repromptTicker(article: Article, result: HaikuResult): Promise<string | null> {
+  const client = initAnthropic();
+  const response = await client.messages.create({
+    model: "claude-haiku-4-5-20251001",
+    max_tokens: 64,
+    messages: [
+      {
+        role: "user",
+        content: `You previously analyzed this article and returned ticker "${result.ticker}" but that ticker does not exist on any major US exchange.
+
+Title: "${article.title}"
+Your reasoning: "${result.reasoning}"
+
+What is the correct NYSE/NASDAQ ticker symbol for this company? Respond with ONLY the ticker symbol (e.g., "AAPL") or "NONE" if there is no valid ticker.`,
+      },
+    ],
+  });
+
+  let text = response.content[0].type === "text" ? response.content[0].text : "";
+  text = text.trim().toUpperCase();
+  if (text === "NONE" || !text) return null;
+  return validateTicker(text);
 }
 
 // --- Tracked Tickers ---
@@ -378,6 +403,21 @@ export async function handler(): Promise<void> {
         continue;
       }
 
+      // Validate ticker via Yahoo Finance; re-prompt AI if invalid
+      const validTicker = await validateTicker(result.ticker);
+      if (!validTicker) {
+        console.log(`  -> Invalid ticker "${result.ticker}", re-prompting AI...`);
+        const corrected = await repromptTicker(article, result);
+        if (corrected) {
+          result.ticker = corrected;
+        } else {
+          console.log(`  -> Re-prompt failed, skipping article`);
+          continue;
+        }
+      } else {
+        result.ticker = validTicker;
+      }
+
       for (const eventType of result.event_types) {
         const sortKey = `${eventType}#${result.event_date}`;
         const exists = await eventExists(TABLE_NAME, result.ticker, sortKey);
@@ -433,6 +473,14 @@ export async function handler(): Promise<void> {
           console.log(`  -> No catalyst`);
           continue;
         }
+
+        // Validate ticker format
+        const validCatalystTicker = await validateTicker(result.ticker);
+        if (!validCatalystTicker) {
+          console.log(`  -> Invalid catalyst ticker "${result.ticker}", skipping`);
+          continue;
+        }
+        result.ticker = validCatalystTicker;
 
         // Verify the ticker is actually in our tracked list
         if (!trackedTickers.some((t) => t.ticker === result.ticker)) {
