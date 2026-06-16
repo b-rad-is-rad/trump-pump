@@ -346,7 +346,7 @@ async function writeEvents(trades: FilingTrade[]): Promise<void> {
       file_date: trade.file_date,
       amount_range_min: trade.amount_range_min,
       amount_range_max: trade.amount_range_max,
-      ticker_price_on_transaction_date: trade.ticker_price_on_transaction_date,
+      price_at_event: trade.ticker_price_on_transaction_date,
     });
 
     console.log(`Event created: ${trade.ticker} ${sortKey}`);

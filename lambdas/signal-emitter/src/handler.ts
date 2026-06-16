@@ -266,9 +266,7 @@ function buildSourceEvent(event: EventRecord): SourceEvent {
       summary = String(d.reasoning ?? d.article_title ?? event.event_type);
   }
 
-  const price = d.ticker_price_on_transaction_date != null
-    ? Number(d.ticker_price_on_transaction_date)
-    : null;
+  const price = d.price_at_event != null ? Number(d.price_at_event) : null;
 
   return {
     type: event.event_type,

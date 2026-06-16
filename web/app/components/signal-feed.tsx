@@ -91,20 +91,43 @@ function useDebounce<T>(value: T, delay: number): T {
   return debounced;
 }
 
-function EventTimeline({ events }: { events: SourceEvent[] }) {
+function EventTimeline({ events, currentPrice }: { events: SourceEvent[]; currentPrice?: PriceData }) {
   // Sort events by date descending
   const sorted = [...events].sort((a, b) => b.date.localeCompare(a.date));
+
+  // Calculate price change from earliest event to current price
+  const eventsWithPrices = [...events]
+    .filter((e) => e.price != null)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const earliestPrice = eventsWithPrices.length > 0 ? eventsWithPrices[0].price : null;
+  const priceDelta =
+    earliestPrice != null && currentPrice
+      ? ((currentPrice.price - earliestPrice) / earliestPrice) * 100
+      : null;
 
   return (
     <div
       className="flex flex-col gap-0 mt-3 pt-3"
       style={{ borderTop: "1px solid var(--border-subtle)" }}
     >
-      <div
-        className="font-data text-xs uppercase tracking-wider mb-2"
-        style={{ color: "var(--text-dim)", fontSize: "10px" }}
-      >
-        Event History
+      <div className="flex items-center justify-between mb-2">
+        <div
+          className="font-data text-xs uppercase tracking-wider"
+          style={{ color: "var(--text-dim)", fontSize: "10px" }}
+        >
+          Event History
+        </div>
+        {priceDelta != null && (
+          <span
+            className="font-data"
+            style={{
+              fontSize: "10px",
+              color: priceDelta >= 0 ? "var(--green)" : "var(--red)",
+            }}
+          >
+            {priceDelta >= 0 ? "+" : ""}{priceDelta.toFixed(1)}% since first event
+          </span>
+        )}
       </div>
       {sorted.map((event, i) => (
         <div
@@ -188,6 +211,17 @@ function EventTimeline({ events }: { events: SourceEvent[] }) {
               >
                 {TRIGGER_LABELS[event.type] ?? event.type.replace(/_/g, " ")}
               </span>
+              {event.price != null && (
+                <span
+                  className="font-data"
+                  style={{ fontSize: "11px", color: "var(--text-dim)" }}
+                >
+                  <span style={{ color: "var(--text-primary)", fontWeight: 600 }}>
+                    ${event.price.toFixed(2)}
+                  </span>
+                  {" "}@ event
+                </span>
+              )}
             </div>
             <p
               className="text-sm mt-1"
@@ -221,19 +255,6 @@ function EventTimeline({ events }: { events: SourceEvent[] }) {
               >
                 Source ↗
               </a>
-            )}
-            {event.price != null && (
-              <span
-                className="font-data"
-                style={{
-                  fontSize: "11px",
-                  color: "var(--green)",
-                  marginTop: "2px",
-                  display: "inline-block",
-                }}
-              >
-                Price at purchase: ${event.price.toFixed(2)}
-              </span>
             )}
           </div>
         </div>
@@ -630,7 +651,7 @@ export default function SignalFeed() {
 
                   {/* Expanded event timeline */}
                   {isExpanded && hasEvents && (
-                    <EventTimeline events={signal.sourceEvents!} />
+                    <EventTimeline events={signal.sourceEvents!} currentPrice={prices[signal.ticker]} />
                   )}
 
                   {/* Expand/collapse toggle */}

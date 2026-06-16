@@ -35,3 +35,36 @@ export async function validateTicker(ticker: string | null): Promise<string | nu
     return null;
   }
 }
+
+/**
+ * Fetches the stock price for a ticker. If date is provided, fetches historical close price.
+ * Otherwise returns current market price.
+ */
+export async function fetchPrice(ticker: string, date?: string): Promise<number | null> {
+  try {
+    let url: string;
+    if (date) {
+      const d = new Date(date);
+      const period1 = Math.floor(d.getTime() / 1000);
+      const period2 = period1 + 86400;
+      url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?period1=${period1}&period2=${period2}&interval=1d`;
+    } else {
+      url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=1d&interval=1d`;
+    }
+
+    const response = await fetch(url, {
+      headers: { "User-Agent": "TrumpPump/1.0" },
+    });
+    if (!response.ok) return null;
+
+    const data = (await response.json()) as any;
+    if (date) {
+      const close = data?.chart?.result?.[0]?.indicators?.quote?.[0]?.close?.[0];
+      return close != null ? Math.round(close * 100) / 100 : null;
+    }
+    const price = data?.chart?.result?.[0]?.meta?.regularMarketPrice;
+    return price != null ? Math.round(Number(price) * 100) / 100 : null;
+  } catch {
+    return null;
+  }
+}

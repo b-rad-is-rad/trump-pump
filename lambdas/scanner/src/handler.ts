@@ -2,7 +2,7 @@ import { getSSMParam, putSSMParam } from "../../shared/ssm";
 import { initAnthropic } from "../../shared/anthropic";
 import { writeEventIfNew } from "../../shared/events";
 import { sendSignalGenMessage } from "../../shared/sqs";
-import { validateTicker } from "../../shared/ticker";
+import { validateTicker, fetchPrice } from "../../shared/ticker";
 
 const RSS_URL = "https://www.trumpstruth.org/feed";
 const SSM_PREFIX = "/trump-pump";
@@ -310,6 +310,7 @@ export async function handler(): Promise<void> {
 
     if (sentiment.isSignal && sentiment.ticker && sentiment.eventTypes.length > 0) {
       const eventDate = new Date(post.pubDate).toISOString().split("T")[0];
+      const priceAtEvent = await fetchPrice(sentiment.ticker);
       for (const eventType of sentiment.eventTypes) {
         const sortKey = `${eventType}#${eventDate}`;
         const created = await writeEventIfNew(EVENTS_TABLE, sentiment.ticker, sortKey, eventType, eventDate, {
@@ -319,6 +320,7 @@ export async function handler(): Promise<void> {
           quote: sentiment.quote,
           post_url: post.url,
           company_name: sentiment.companyName ?? null,
+          price_at_event: priceAtEvent,
         });
 
         if (created) {
