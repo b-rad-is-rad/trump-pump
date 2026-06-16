@@ -409,6 +409,7 @@ interface ClerkUser {
     id: string;
   }>;
   primary_email_address_id: string;
+  unsafe_metadata?: Record<string, unknown>;
 }
 
 async function getSubscriberEmails(clerkSecretKey: string): Promise<string[]> {
@@ -449,6 +450,8 @@ async function getSubscriberEmails(clerkSecretKey: string): Promise<string[]> {
                 (item: any) => item.plan?.slug === "subscriber" && item.status === "active"
               );
             if (!isActive) return null;
+            // Respect email notification preference (default: opted in)
+            if (user.unsafe_metadata?.emailNotifications === false) return null;
             const primary = user.email_addresses.find(
               (e) => e.id === user.primary_email_address_id
             );

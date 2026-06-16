@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { ClerkProvider, SignInButton, Show, UserButton } from "@clerk/nextjs";
+import { ClerkProvider, SignInButton, Show } from "@clerk/nextjs";
+import UserButtonWithNotifications from "./components/user-button-with-notifications";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -57,7 +58,7 @@ export default function RootLayout({
                   </div>
                 </Show>
                 <Show when="signed-in">
-                  <UserButton />
+                  <UserButtonWithNotifications />
                 </Show>
               </div>
             </div>
