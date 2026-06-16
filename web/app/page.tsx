@@ -10,6 +10,7 @@ const EXAMPLE_SIGNALS = [
     trigger: "Stock Purchase",
     date: "Feb 9, 2026",
     details: "Trump purchased $3.0M+ of DELL stock at $126.01 per share.",
+    price: "$126.01",
     levelClass: "",
   },
   {
@@ -19,6 +20,7 @@ const EXAMPLE_SIGNALS = [
     trigger: "Endorsement",
     date: "Feb 18, 2026",
     details: "Second signal \u2014 Trump told rally crowd to go out and buy a Dell computer. Upgraded from L1.",
+    price: "$131.42",
     levelClass: "",
   },
   {
@@ -28,6 +30,7 @@ const EXAMPLE_SIGNALS = [
     trigger: "Endorsement",
     date: "May 7, 2026",
     details: "Third signal added \u2014 Trump again endorsed Dell at White House Mothers Day event. Stock purchase + 2 endorsements.",
+    price: "$235.26",
     levelClass: "signal-l3",
   },
   {
@@ -37,6 +40,8 @@ const EXAMPLE_SIGNALS = [
     trigger: "Convergence",
     date: "May 26, 2026",
     details: "4 signals converged: $3M stock purchase, two endorsements, and a $9.7B Pentagon contract.",
+    price: "$305.08",
+    priceChange: "+142.1%",
     levelClass: "signal-l4",
   },
 ];
@@ -85,11 +90,26 @@ function ExampleFeed() {
                 >
                   {signal.trigger}
                 </span>
-                <span
-                  className="font-data text-xs ml-auto"
-                  style={{ color: "var(--text-dim)" }}
-                >
-                  {signal.date}
+                <span className="flex items-center gap-2 ml-auto">
+                  {signal.price && (
+                    <span
+                      className="font-data text-xs"
+                      style={{ color: "var(--text-primary)", fontWeight: 600 }}
+                    >
+                      {signal.price}
+                      {signal.priceChange && (
+                        <span style={{ color: "var(--green)", marginLeft: "4px", fontSize: "10px" }}>
+                          {signal.priceChange}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                  <span
+                    className="font-data text-xs"
+                    style={{ color: "var(--text-dim)" }}
+                  >
+                    {signal.date}
+                  </span>
                 </span>
               </div>
               {/* Details */}
@@ -378,6 +398,7 @@ export default function Home() {
                 {[
                   { icon: "\u{1F4E7}", title: "Email Alerts", desc: "Get a summary delivered to your inbox when a new signal fires or an existing ticker levels up." },
                   { icon: "\u{1F514}", title: "Push Notifications", desc: "Instant push alerts straight to your phone \u2014 know within minutes of a Truth Social post, filing, or catalyst." },
+                  { icon: "\u{1F4AC}", title: "SMS Alerts", desc: "Text message alerts straight to your phone. No app needed.", comingSoon: true },
                   { icon: "\u{1F4C8}", title: "Level-Up Alerts", desc: "Get notified when a ticker progresses from L1 to L2, L3, or hits full L4 convergence." },
                 ].map((item, i) => (
                   <div
@@ -400,6 +421,14 @@ export default function Home() {
                       >
                         {item.title}
                       </span>
+                      {item.comingSoon && (
+                        <span
+                          className="pill pill-dim"
+                          style={{ padding: "1px 8px", fontSize: "9px", marginLeft: "8px", fontWeight: 600, letterSpacing: "0.5px" }}
+                        >
+                          COMING SOON
+                        </span>
+                      )}
                       <p className="text-xs mt-1" style={{ color: "var(--text-secondary)", lineHeight: "1.6" }}>
                         {item.desc}
                       </p>
