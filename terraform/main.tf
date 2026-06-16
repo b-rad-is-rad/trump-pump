@@ -166,25 +166,6 @@ resource "aws_s3_bucket_public_access_block" "filings" {
   restrict_public_buckets = true
 }
 
-# --- DynamoDB Table ---
-
-resource "aws_dynamodb_table" "stock_filings" {
-  name         = "trump-stock-filings"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "ticker"
-  range_key    = "sort_key"
-
-  attribute {
-    name = "ticker"
-    type = "S"
-  }
-
-  attribute {
-    name = "sort_key"
-    type = "S"
-  }
-}
-
 # --- Scanner Lambda (existing) ---
 
 resource "aws_lambda_function" "scanner" {
@@ -518,10 +499,6 @@ output "filing_processor_function_name" {
 
 output "filings_bucket_name" {
   value = aws_s3_bucket.filings.id
-}
-
-output "dynamodb_table_name" {
-  value = aws_dynamodb_table.stock_filings.name
 }
 
 output "news_scanner_function_name" {
