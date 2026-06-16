@@ -59,6 +59,7 @@ interface SignalResult {
   sourceEventKeys: string[];
   sourceEvents: SourceEvent[];
   companyName: string | null;
+  hasStock: boolean;
 }
 
 // --- Event Fetching ---
@@ -199,7 +200,8 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
   const details = parts.join("\n");
 
   // Use the most recent event date as trigger date
-  const allRelevant = [...endorsements, ...visits, ...tradeEvents, ...catalysts];
+  // Only include trade events if net position is positive
+  const allRelevant = [...endorsements, ...visits, ...(hasBuy ? tradeEvents : []), ...catalysts];
   const latestDate = allRelevant
     .map((e) => e.event_date)
     .sort()
@@ -223,6 +225,7 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     sourceEventKeys,
     sourceEvents,
     companyName,
+    hasStock: hasBuy,
   };
 }
 
@@ -331,7 +334,8 @@ async function upsertSignal(
             details = ${signal.details},
             source_event_keys = ${JSON.stringify(signal.sourceEventKeys)},
             source_events = ${JSON.stringify(signal.sourceEvents)},
-            company_name = COALESCE(${signal.companyName}, company_name)
+            company_name = COALESCE(${signal.companyName}, company_name),
+            has_stock = ${signal.hasStock}
         WHERE id = ${prev.id}
       `;
       return { isNew: false, upgraded: levelUpgrade, updated: needsBackfill && !levelUpgrade };
@@ -341,7 +345,7 @@ async function upsertSignal(
 
   // Insert new signal
   await sql`
-    INSERT INTO signals (ticker, trigger, trigger_date, title, details, level, trigger_event_date, source_event_keys, source_events, company_name)
+    INSERT INTO signals (ticker, trigger, trigger_date, title, details, level, trigger_event_date, source_event_keys, source_events, company_name, has_stock)
     VALUES (
       ${ticker},
       ${signal.trigger},
@@ -352,7 +356,8 @@ async function upsertSignal(
       ${signal.triggerEventDate},
       ${JSON.stringify(signal.sourceEventKeys)},
       ${JSON.stringify(signal.sourceEvents)},
-      ${signal.companyName}
+      ${signal.companyName},
+      ${signal.hasStock}
     )
   `;
   return { isNew: true, upgraded: false, updated: false };
@@ -656,6 +661,7 @@ async function emitMacroSignal(macro: MacroDetails, databaseUrl: string): Promis
       price: null,
     }],
     companyName: null,
+    hasStock: false,
   };
 
   const { isNew, upgraded, updated } = await upsertSignal(databaseUrl, "SPY", signal);
