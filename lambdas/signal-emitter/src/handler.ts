@@ -304,7 +304,7 @@ function formatAmount(amount: number): string {
   return `$${(amount / 1_000).toFixed(0)}K+`;
 }
 
-// --- Neon Upsert ---
+// --- Neon Signal Insert ---
 
 async function upsertSignal(
   databaseUrl: string,
@@ -313,39 +313,28 @@ async function upsertSignal(
 ): Promise<{ isNew: boolean; upgraded: boolean; updated: boolean }> {
   const sql = neon(databaseUrl);
 
-  // Check for existing signal with same ticker + trigger + date
+  // Check if the latest signal for this ticker already has the same events
   const existing = await sql`
-    SELECT id, level, source_events, company_name FROM signals
+    SELECT id, source_event_keys, level FROM signals
     WHERE ticker = ${ticker}
-      AND trigger = ${signal.trigger}
-      AND trigger_date::date = ${signal.triggerDate}::date
-    ORDER BY level DESC
+    ORDER BY id DESC
     LIMIT 1
   `;
 
   if (existing.length > 0) {
-    const prev = existing[0];
-    const levelUpgrade = signal.level > Number(prev.level);
-    const needsBackfill = !prev.source_events || (!prev.company_name && signal.companyName);
+    const prevKeys = JSON.parse(existing[0].source_event_keys ?? "[]") as string[];
+    const newKeys = signal.sourceEventKeys;
 
-    if (levelUpgrade || needsBackfill) {
-      await sql`
-        UPDATE signals
-        SET level = ${Math.max(signal.level, Number(prev.level))},
-            title = ${signal.title},
-            details = ${signal.details},
-            source_event_keys = ${JSON.stringify(signal.sourceEventKeys)},
-            source_events = ${JSON.stringify(signal.sourceEvents)},
-            company_name = COALESCE(${signal.companyName}, company_name),
-            has_stock = ${signal.hasStock}
-        WHERE id = ${prev.id}
-      `;
-      return { isNew: false, upgraded: levelUpgrade, updated: needsBackfill && !levelUpgrade };
+    // Same events — nothing changed, skip
+    if (
+      prevKeys.length === newKeys.length &&
+      prevKeys.every((k: string) => newKeys.includes(k))
+    ) {
+      return { isNew: false, upgraded: false, updated: false };
     }
-    return { isNew: false, upgraded: false, updated: false };
   }
 
-  // Insert new signal
+  // Insert new signal row (each invocation with new events creates a new card)
   await sql`
     INSERT INTO signals (ticker, trigger, trigger_date, title, details, level, trigger_event_date, source_event_keys, source_events, company_name, has_stock)
     VALUES (
@@ -362,7 +351,9 @@ async function upsertSignal(
       ${signal.hasStock}
     )
   `;
-  return { isNew: true, upgraded: false, updated: false };
+
+  const upgraded = existing.length > 0 && signal.level > Number(existing[0].level);
+  return { isNew: existing.length === 0, upgraded, updated: false };
 }
 
 // --- Pushover ---
@@ -616,36 +607,40 @@ async function evaluateSignal(ticker: string, databaseUrl: string): Promise<void
     return;
   }
 
-  const signal = determineSignalLevel(events);
-  if (!signal) {
-    console.log(`${ticker}: no signal generated`);
-    return;
+  // Sort events by date ascending to build incremental snapshots
+  const sorted = [...events].sort((a, b) => a.event_date.localeCompare(b.event_date));
+
+  // Get unique event dates
+  const uniqueDates = [...new Set(sorted.map((e) => e.event_date))];
+
+  let lastSignal: { isNew: boolean; upgraded: boolean } | null = null;
+  let latestSignal: SignalResult | null = null;
+
+  for (const cutoffDate of uniqueDates) {
+    // Include all events up to and including this date
+    const eventsUpToDate = sorted.filter((e) => e.event_date <= cutoffDate);
+    const signal = determineSignalLevel(eventsUpToDate);
+    if (!signal) continue;
+
+    const { isNew, upgraded } = await upsertSignal(databaseUrl, ticker, signal);
+
+    if (isNew || upgraded) {
+      console.log(`${ticker}: ${isNew ? "new" : "upgraded"} signal L${signal.level} @ ${cutoffDate} (${eventsUpToDate.length} events)`);
+      lastSignal = { isNew, upgraded };
+      latestSignal = signal;
+    }
   }
 
-  console.log(`${ticker}: signal level ${signal.level} — ${signal.trigger}`);
-
-  // Upsert to Neon
-  const { isNew, upgraded, updated } = await upsertSignal(databaseUrl, ticker, signal);
-
-  if (isNew) {
-    console.log(`${ticker}: new signal created`);
-  } else if (upgraded) {
-    console.log(`${ticker}: signal upgraded to L${signal.level}`);
-  } else if (updated) {
-    console.log(`${ticker}: signal updated (events backfilled)`);
-    return;
-  } else {
+  if (!latestSignal || !lastSignal) {
     console.log(`${ticker}: signal unchanged, skipping notification`);
     return;
   }
 
-  // Send Pushover for L2+
-  if (signal.level >= 2) {
-    await sendPushoverAlert(ticker, signal);
+  // Only notify for the latest signal state
+  if (latestSignal.level >= 2) {
+    await sendPushoverAlert(ticker, latestSignal);
   }
-
-  // Send email to all subscribers
-  await sendEmailNotifications(ticker, signal);
+  await sendEmailNotifications(ticker, latestSignal);
 }
 
 async function emitMacroSignal(macro: MacroDetails, databaseUrl: string): Promise<void> {
