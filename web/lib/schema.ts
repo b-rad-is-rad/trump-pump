@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, text, integer, timestamp, index, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, varchar, text, integer, timestamp, index, jsonb, boolean } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const signals = pgTable(
@@ -15,6 +15,7 @@ export const signals = pgTable(
     sourceEventKeys: text("source_event_keys"), // JSON array of DynamoDB keys that generated this signal
     sourceEvents: jsonb("source_events"), // Structured array of event details for UI rendering
     companyName: varchar("company_name", { length: 200 }),
+    hasStock: boolean("has_stock").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

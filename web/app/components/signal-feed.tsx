@@ -29,6 +29,7 @@ interface Signal {
   sourceEventKeys: string | null;
   sourceEvents: SourceEvent[] | null;
   companyName: string | null;
+  hasStock: boolean;
   createdAt: string;
 }
 
@@ -41,7 +42,6 @@ interface Pagination {
 
 const SORT_OPTIONS = [
   { value: "trigger_date", label: "Signal Date" },
-  { value: "event_date", label: "Event Date" },
   { value: "ticker", label: "Ticker" },
 ] as const;
 
@@ -255,6 +255,7 @@ export default function SignalFeed() {
   const [searchInput, setSearchInput] = useState("");
   const [tickerInput, setTickerInput] = useState("");
   const [level, setLevel] = useState("");
+  const [hasStock, setHasStock] = useState(false);
 
   const search = useDebounce(searchInput, 300);
   const ticker = useDebounce(tickerInput, 300);
@@ -281,6 +282,7 @@ export default function SignalFeed() {
     if (search) params.set("q", search);
     if (ticker) params.set("ticker", ticker);
     if (level) params.set("level", level);
+    if (hasStock) params.set("has_stock", "true");
 
     try {
       const res = await fetch(`/api/signals?${params}`);
@@ -293,7 +295,7 @@ export default function SignalFeed() {
     } finally {
       setLoading(false);
     }
-  }, [page, sort, order, search, ticker, level]);
+  }, [page, sort, order, search, ticker, level, hasStock]);
 
   useEffect(() => {
     fetchSignals();
@@ -431,6 +433,20 @@ export default function SignalFeed() {
                 ))}
               </select>
               <button
+                onClick={() => { setHasStock(!hasStock); setPage(1); }}
+                className="input-field"
+                title="Filter signals where Trump holds stock"
+                style={{
+                  cursor: "pointer",
+                  fontSize: "12px",
+                  color: hasStock ? "var(--accent-orange)" : "var(--text-secondary)",
+                  borderColor: hasStock ? "var(--accent-orange)" : undefined,
+                  background: hasStock ? "rgba(255, 107, 44, 0.08)" : undefined,
+                }}
+              >
+                Has Stock?
+              </button>
+              <button
                 onClick={toggleOrder}
                 title={order === "desc" ? "Descending" : "Ascending"}
                 className="btn-ghost font-data"
@@ -442,27 +458,27 @@ export default function SignalFeed() {
               >
                 {order === "desc" ? "\u2193" : "\u2191"}
               </button>
-              {(searchInput || tickerInput || level || sort !== "trigger_date" || order !== "desc") && (
-                <button
-                  onClick={() => {
-                    setSearchInput("");
-                    setTickerInput("");
-                    setLevel("");
-                    setSort("trigger_date");
-                    setOrder("desc");
-                    setPage(1);
-                  }}
-                  title="Reset filters"
-                  className="btn-ghost font-data"
-                  style={{
-                    padding: "8px 12px",
-                    fontSize: "12px",
-                    color: "var(--text-dim)",
-                  }}
-                >
-                  ✕
-                </button>
-              )}
+              <button
+                onClick={() => {
+                  setSearchInput("");
+                  setTickerInput("");
+                  setLevel("");
+                  setHasStock(false);
+                  setSort("trigger_date");
+                  setOrder("desc");
+                  setPage(1);
+                }}
+                title="Reset filters"
+                className="btn-ghost font-data"
+                style={{
+                  padding: "8px 12px",
+                  fontSize: "12px",
+                  color: "var(--text-dim)",
+                  visibility: (searchInput || tickerInput || level || hasStock || sort !== "trigger_date" || order !== "desc") ? "visible" : "hidden",
+                }}
+              >
+                ✕
+              </button>
             </div>
           </div>
         </div>
@@ -570,22 +586,26 @@ export default function SignalFeed() {
                     {/* Price + Date */}
                     <div className="flex items-center gap-3 ml-auto">
                       {prices[signal.ticker] && (
-                        <span className="font-data text-xs" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                          <span title="Current market price" style={{ color: "var(--text-primary)", fontWeight: 600, cursor: "default" }}>
-                            ${prices[signal.ticker].price.toFixed(2)}
+                        <span className="font-data text-xs" style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "default" }}>
+                          <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                            <span style={{ fontSize: "10px", color: "var(--text-dim)" }}>Current Price</span>
+                            <span style={{ color: "var(--text-primary)", fontWeight: 600 }}>
+                              ${prices[signal.ticker].price.toFixed(2)}
+                            </span>
                           </span>
-                          <span
-                            title="Daily change from previous close"
-                            style={{
-                              color: prices[signal.ticker].change >= 0
-                                ? "var(--green)"
-                                : "var(--red)",
-                              fontSize: "11px",
-                              cursor: "default",
-                            }}
-                          >
-                            {prices[signal.ticker].change >= 0 ? "+" : ""}
-                            {prices[signal.ticker].changePercent.toFixed(2)}%
+                          <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                            <span style={{ fontSize: "10px", color: "var(--text-dim)" }}>Day &#916;</span>
+                            <span
+                              style={{
+                                color: prices[signal.ticker].change >= 0
+                                  ? "var(--green)"
+                                  : "var(--red)",
+                                fontSize: "11px",
+                              }}
+                            >
+                              {prices[signal.ticker].change >= 0 ? "+" : ""}
+                              {prices[signal.ticker].changePercent.toFixed(2)}%
+                            </span>
                           </span>
                         </span>
                       )}

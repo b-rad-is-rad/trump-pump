@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
   const ticker = searchParams.get("ticker");
   const search = searchParams.get("q");
   const level = searchParams.get("level");
+  const hasStock = searchParams.get("has_stock");
   const sortBy = searchParams.get("sort") || "trigger_date";
   const sortDir = searchParams.get("order") === "asc" ? "asc" : "desc";
   const offset = (page - 1) * limit;
@@ -37,6 +38,10 @@ export async function GET(request: NextRequest) {
     if (!isNaN(levelNum)) {
       conditions.push(eq(signals.level, levelNum));
     }
+  }
+
+  if (hasStock === "true") {
+    conditions.push(eq(signals.hasStock, true));
   }
 
   if (search) {
