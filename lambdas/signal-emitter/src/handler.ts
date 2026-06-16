@@ -47,6 +47,7 @@ interface SourceEvent {
   source: string;
   url: string | null;
   price: number | null;
+  fileDate: string | null;
 }
 
 interface SignalResult {
@@ -268,6 +269,8 @@ function buildSourceEvent(event: EventRecord): SourceEvent {
 
   const price = d.price_at_event != null ? Number(d.price_at_event) : null;
 
+  const fileDate = d.file_date != null ? String(d.file_date) : null;
+
   return {
     type: event.event_type,
     date: event.event_date,
@@ -275,6 +278,7 @@ function buildSourceEvent(event: EventRecord): SourceEvent {
     source,
     url,
     price,
+    fileDate,
   };
 }
 

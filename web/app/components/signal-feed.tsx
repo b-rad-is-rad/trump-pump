@@ -9,6 +9,7 @@ interface SourceEvent {
   source: string;
   url: string | null;
   price: number | null;
+  fileDate?: string | null;
 }
 
 interface PriceData {
@@ -192,6 +193,14 @@ function EventTimeline({ events, currentPrice }: { events: SourceEvent[]; curren
               >
                 {formatDate(event.date)}
               </span>
+              {event.fileDate && (
+                <span
+                  className="font-data"
+                  style={{ fontSize: "10px", color: "var(--text-dim)" }}
+                >
+                  filed {formatDate(event.fileDate)}
+                </span>
+              )}
               <span
                 className={`pill ${
                   event.type === "stock_purchase" || event.type === "stock_sell"
