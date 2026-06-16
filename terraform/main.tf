@@ -422,7 +422,7 @@ data "aws_iam_policy_document" "signal_emitter_permissions" {
     resources = ["arn:aws:logs:*:*:*"]
   }
 
-  # SSM - read secrets (Pushover keys, etc.)
+  # SSM - read secrets (Pushover keys, Clerk key, etc.)
   statement {
     actions   = ["ssm:GetParameter"]
     resources = ["arn:aws:ssm:${var.aws_region}:*:parameter/trump-pump/*"]
@@ -447,6 +447,12 @@ data "aws_iam_policy_document" "signal_emitter_permissions" {
   statement {
     actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
     resources = [aws_sqs_queue.signal_gen.arn]
+  }
+
+  # SES - send email notifications
+  statement {
+    actions   = ["ses:SendEmail", "ses:SendRawEmail"]
+    resources = ["arn:aws:ses:${var.aws_region}:*:identity/*"]
   }
 }
 
@@ -490,6 +496,16 @@ resource "aws_lambda_event_source_mapping" "signal_emitter_sqs" {
   enabled          = true
 }
 
+# --- SES (Email Notifications) ---
+
+resource "aws_ses_domain_identity" "main" {
+  domain = "trump-pump.lol"
+}
+
+resource "aws_ses_domain_dkim" "main" {
+  domain = aws_ses_domain_identity.main.domain
+}
+
 # --- Outputs ---
 
 output "lambda_function_name" {
@@ -522,4 +538,14 @@ output "signal_queue_url" {
 
 output "signal_emitter_function_name" {
   value = aws_lambda_function.signal_emitter.function_name
+}
+
+output "ses_verification_token" {
+  value       = aws_ses_domain_identity.main.verification_token
+  description = "Add TXT record: _amazonses.trump-pump.lol -> this value"
+}
+
+output "ses_dkim_tokens" {
+  value       = aws_ses_domain_dkim.main.dkim_tokens
+  description = "Add CNAME records: <token>._domainkey.trump-pump.lol -> <token>.dkim.amazonses.com"
 }
