@@ -2,6 +2,7 @@ import { getSSMParam, putSSMParam } from "../../shared/ssm";
 import { initAnthropic } from "../../shared/anthropic";
 import { writeEventIfNew } from "../../shared/events";
 import { sendSignalGenMessage } from "../../shared/sqs";
+import { validateTicker } from "../../shared/ticker";
 
 const RSS_URL = "https://www.trumpstruth.org/feed";
 const SSM_PREFIX = "/trump-pump";
@@ -104,6 +105,30 @@ Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ)
   } catch {
     return { isSignal: false, eventTypes: [], ticker: null, rating: 0, reasoning: "Failed to parse AI response", quote: "" };
   }
+}
+
+async function repromptTicker(post: TruthPost, sentiment: StockSentiment): Promise<string | null> {
+  const client = initAnthropic();
+  const response = await client.messages.create({
+    model: "claude-haiku-4-5-20251001",
+    max_tokens: 64,
+    messages: [
+      {
+        role: "user",
+        content: `You previously analyzed this post and returned ticker "${sentiment.ticker}" but that ticker does not exist on any major US exchange.
+
+Post: "${post.text}"
+Your reasoning: "${sentiment.reasoning}"
+
+What is the correct NYSE/NASDAQ ticker symbol for this company? Respond with ONLY the ticker symbol (e.g., "AAPL") or "NONE" if there is no valid ticker.`,
+      },
+    ],
+  });
+
+  let text = response.content[0].type === "text" ? response.content[0].text : "";
+  text = text.trim().toUpperCase();
+  if (text === "NONE" || !text) return null;
+  return validateTicker(text);
 }
 
 async function fetchStockPrice(ticker: string): Promise<string | null> {
@@ -265,6 +290,23 @@ export async function handler(): Promise<void> {
 
     const sentiment = await analyzePost(post);
     console.log(`Result: signal=${sentiment.isSignal}, eventTypes=${sentiment.eventTypes}, ticker=${sentiment.ticker}, rating=${sentiment.rating}`);
+
+    // Validate ticker via Yahoo Finance; re-prompt AI if invalid
+    if (sentiment.isSignal && sentiment.ticker && sentiment.eventTypes.length > 0) {
+      const validTicker = await validateTicker(sentiment.ticker);
+      if (!validTicker) {
+        console.log(`Invalid ticker "${sentiment.ticker}", re-prompting AI...`);
+        const corrected = await repromptTicker(post, sentiment);
+        if (corrected) {
+          sentiment.ticker = corrected;
+        } else {
+          console.log(`Re-prompt failed to produce valid ticker, skipping post ${post.id}`);
+          continue;
+        }
+      } else {
+        sentiment.ticker = validTicker;
+      }
+    }
 
     if (sentiment.isSignal && sentiment.ticker && sentiment.eventTypes.length > 0) {
       const eventDate = new Date(post.pubDate).toISOString().split("T")[0];

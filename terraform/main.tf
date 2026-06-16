@@ -72,7 +72,7 @@ data "aws_iam_policy_document" "lambda_permissions" {
   # KMS decrypt for SecureString params
   statement {
     actions   = ["kms:Decrypt"]
-    resources = ["*"]
+    resources = ["arn:aws:kms:${var.aws_region}:615292856538:key/38d7c857-bb46-43cd-a15d-23710ab61176"]
   }
 
   # DynamoDB - read/write events
@@ -117,7 +117,7 @@ data "aws_iam_policy_document" "filing_processor_permissions" {
   # KMS decrypt for SecureString params
   statement {
     actions   = ["kms:Decrypt"]
-    resources = ["*"]
+    resources = ["arn:aws:kms:${var.aws_region}:615292856538:key/38d7c857-bb46-43cd-a15d-23710ab61176"]
   }
 
   # S3 - read filing PDFs
@@ -290,7 +290,7 @@ data "aws_iam_policy_document" "news_scanner_permissions" {
   # KMS decrypt for SecureString params
   statement {
     actions   = ["kms:Decrypt"]
-    resources = ["*"]
+    resources = ["arn:aws:kms:${var.aws_region}:615292856538:key/38d7c857-bb46-43cd-a15d-23710ab61176"]
   }
 
   # DynamoDB - read/write events + scan for tracked tickers
@@ -431,7 +431,7 @@ data "aws_iam_policy_document" "signal_emitter_permissions" {
   # KMS decrypt for SecureString params
   statement {
     actions   = ["kms:Decrypt"]
-    resources = ["*"]
+    resources = ["arn:aws:kms:${var.aws_region}:615292856538:key/38d7c857-bb46-43cd-a15d-23710ab61176"]
   }
 
   # DynamoDB - query events via GSI
