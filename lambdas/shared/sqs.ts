@@ -12,7 +12,8 @@ interface MacroDetails {
 
 export async function sendSignalGenMessage(
   ticker: string,
-  macro?: MacroDetails
+  macro?: MacroDetails,
+  test?: boolean
 ): Promise<void> {
   const queueUrl = process.env.SIGNAL_QUEUE_URL;
   if (!queueUrl) {
@@ -23,6 +24,9 @@ export async function sendSignalGenMessage(
   const body: Record<string, unknown> = { ticker };
   if (macro) {
     body.macro = macro;
+  }
+  if (test) {
+    body.test = true;
   }
 
   await sqs.send(

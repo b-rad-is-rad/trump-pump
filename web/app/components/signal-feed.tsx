@@ -376,13 +376,24 @@ export default function SignalFeed() {
       >
         Previous
       </button>
-      <span
-        className="font-data text-xs"
-        style={{ color: "var(--text-dim)" }}
-      >
-        {pagination.page} / {pagination.totalPages}
-        <span style={{ marginLeft: "8px", color: "var(--text-muted)" }}>
-          ({pagination.total})
+      <span className="flex items-center gap-2">
+        {page > 1 && (
+          <button
+            className="btn-ghost font-data"
+            onClick={() => setPage(1)}
+            style={{ padding: "4px 8px", fontSize: "11px" }}
+          >
+            First
+          </button>
+        )}
+        <span
+          className="font-data text-xs"
+          style={{ color: "var(--text-dim)" }}
+        >
+          {pagination.page} / {pagination.totalPages}
+          <span style={{ marginLeft: "8px", color: "var(--text-muted)" }}>
+            ({pagination.total})
+          </span>
         </span>
       </span>
       <button

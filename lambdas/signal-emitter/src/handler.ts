@@ -30,6 +30,7 @@ interface MacroDetails {
 interface SignalGenMessage {
   ticker: string;
   macro?: MacroDetails;
+  test?: boolean;
 }
 
 interface EventRecord {
@@ -360,9 +361,9 @@ async function upsertSignal(
 
 async function sendPushoverAlert(
   ticker: string,
-  signal: SignalResult
+  signal: SignalResult,
+  testMode: boolean = false
 ): Promise<void> {
-  const testMode = process.env.TEST_MODE === "true";
   const userKeyParam = testMode ? "pushover-owner-key" : "pushover-group-key";
   const groupKey = await getSSMParam(`${SSM_PREFIX}/${userKeyParam}`, true);
   const apiToken = await getSSMParam(`${SSM_PREFIX}/pushover-api-token`, true);
@@ -598,7 +599,7 @@ async function sendEmailNotifications(
 
 // --- Main ---
 
-async function evaluateSignal(ticker: string, databaseUrl: string): Promise<void> {
+async function evaluateSignal(ticker: string, databaseUrl: string, testMode: boolean = false): Promise<void> {
   const events = await getRecentEvents(ticker);
   console.log(`${ticker}: ${events.length} events in last 6 months`);
 
@@ -638,9 +639,13 @@ async function evaluateSignal(ticker: string, databaseUrl: string): Promise<void
 
   // Only notify for the latest signal state
   if (latestSignal.level >= 2) {
-    await sendPushoverAlert(ticker, latestSignal);
+    await sendPushoverAlert(ticker, latestSignal, testMode);
   }
-  await sendEmailNotifications(ticker, latestSignal);
+  if (!testMode) {
+    await sendEmailNotifications(ticker, latestSignal);
+  } else {
+    console.log(`${ticker}: test mode, skipping email notifications`);
+  }
 }
 
 async function emitMacroSignal(macro: MacroDetails, databaseUrl: string): Promise<void> {
@@ -690,15 +695,19 @@ export async function handler(event: SQSEvent): Promise<void> {
   // Parse messages, separate macro from regular
   const tickersToEvaluate = new Set<string>();
   const macroMessages: MacroDetails[] = [];
+  let testMode = false;
 
   for (const record of event.Records) {
     const message: SignalGenMessage = JSON.parse(record.body);
+    if (message.test) testMode = true;
     if (message.macro) {
       macroMessages.push(message.macro);
     } else {
       tickersToEvaluate.add(message.ticker);
     }
   }
+
+  if (testMode) console.log("*** TEST MODE — notifications only sent to owner ***");
 
   // Handle macro signals directly — no DynamoDB query needed
   for (const macro of macroMessages) {
@@ -709,7 +718,7 @@ export async function handler(event: SQSEvent): Promise<void> {
   if (tickersToEvaluate.size > 0) {
     console.log(`Evaluating tickers: ${[...tickersToEvaluate].join(", ")}`);
     for (const ticker of tickersToEvaluate) {
-      await evaluateSignal(ticker, databaseUrl);
+      await evaluateSignal(ticker, databaseUrl, testMode);
     }
   }
 }

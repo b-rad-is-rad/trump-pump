@@ -27,6 +27,7 @@ interface LambdaEvent {
   bucket: string;
   key?: string;      // omit to process all PDFs in the bucket
   file_date?: string; // optional override; parsed from key if omitted
+  test?: boolean;     // test mode: notifications only sent to owner
 }
 
 function parseDateFromKey(key: string): string {
@@ -176,22 +177,17 @@ async function extractTrades(pdfBuffer: Buffer, fileDate: string): Promise<Filin
   const pdfText = await extractTextFromPdf(pdfBuffer);
 
   const response = await client.messages.create({
-    model: "claude-opus-4-20250514",
+    model: "claude-opus-4-6",
     max_tokens: 16384,
     messages: [
       {
         role: "user",
-        content: `${EXTRACTION_PROMPT}\n\n--- FILING TEXT ---\n${pdfText}`,
-      },
-      {
-        role: "assistant",
-        content: "[",
+        content: `${EXTRACTION_PROMPT}\n\n--- FILING TEXT ---\n${pdfText}\n\nRespond with ONLY the JSON array, starting with [`,
       },
     ],
   });
 
   let responseText = response.content[0].type === "text" ? response.content[0].text : "";
-  responseText = "[" + responseText;
   responseText = responseText.replace(/```json\s*/g, "").replace(/```\s*/g, "").trim();
 
   // Extract JSON array if model included surrounding text
@@ -300,11 +296,12 @@ async function sendFilingAlert(
   totalTrades: number,
   totalPurchases: number,
   totalSales: number,
-  tickers: string[]
+  tickers: string[],
+  testMode: boolean = false
 ): Promise<void> {
-  const groupKey = await getSSMParam(`${SSM_PREFIX}/pushover-group-key`, true);
+  const userKey = await getSSMParam(`${SSM_PREFIX}/${testMode ? "pushover-owner-key" : "pushover-group-key"}`, true);
   const apiToken = await getSSMParam(`${SSM_PREFIX}/pushover-api-token`, true);
-  if (!groupKey || !apiToken) {
+  if (!userKey || !apiToken) {
     console.log("Pushover credentials not found, skipping filing alert");
     return;
   }
@@ -320,8 +317,8 @@ async function sendFilingAlert(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       token: apiToken,
-      user: groupKey,
-      title: `278-T Filing (${fileDate}) — ${totalTrades} trades`,
+      user: userKey,
+      title: `${testMode ? "[TEST] " : ""}278-T Filing (${fileDate}) — ${totalTrades} trades`,
       message,
       priority: 0,
       sound: "persistent",
@@ -353,7 +350,7 @@ async function writeEvents(trades: FilingTrade[]): Promise<void> {
   }
 }
 
-async function processSingleFiling(bucket: string, key: string, fileDate: string): Promise<FilingTrade[]> {
+async function processSingleFiling(bucket: string, key: string, fileDate: string, testMode: boolean = false): Promise<FilingTrade[]> {
   console.log(`Processing filing: s3://${bucket}/${key} (filed: ${fileDate})`);
 
   // Step 1: Download PDF from S3
@@ -377,11 +374,11 @@ async function processSingleFiling(bucket: string, key: string, fileDate: string
   const tickers = [...new Set(enrichedTrades.map((t) => t.ticker))];
   const purchases = enrichedTrades.filter((t) => t.type === "purchase");
   const sales = enrichedTrades.filter((t) => t.type !== "purchase");
-  await sendFilingAlert(fileDate, enrichedTrades.length, purchases.length, sales.length, tickers);
+  await sendFilingAlert(fileDate, enrichedTrades.length, purchases.length, sales.length, tickers, testMode);
 
   // Step 6: Send signal gen messages for each ticker in the filing
   for (const ticker of tickers) {
-    await sendSignalGenMessage(ticker);
+    await sendSignalGenMessage(ticker, undefined, testMode);
   }
 
   console.log(`Done. Processed ${enrichedTrades.length} trades from ${key}.`);
@@ -395,10 +392,13 @@ export async function handler(event: LambdaEvent): Promise<{ trades: FilingTrade
     process.env.ANTHROPIC_API_KEY = apiKey;
   }
 
+  const testMode = event.test ?? false;
+  if (testMode) console.log("*** TEST MODE — notifications only sent to owner ***");
+
   // Single file mode
   if (event.key) {
     const fileDate = event.file_date || parseDateFromKey(event.key);
-    const trades = await processSingleFiling(event.bucket, event.key, fileDate);
+    const trades = await processSingleFiling(event.bucket, event.key, fileDate, testMode);
     return { trades, count: trades.length };
   }
 
@@ -411,7 +411,7 @@ export async function handler(event: LambdaEvent): Promise<{ trades: FilingTrade
   for (const key of keys) {
     try {
       const fileDate = parseDateFromKey(key);
-      const trades = await processSingleFiling(event.bucket, key, fileDate);
+      const trades = await processSingleFiling(event.bucket, key, fileDate, testMode);
       allTrades.push(...trades);
     } catch (err) {
       console.error(`Failed to process ${key}:`, err);
