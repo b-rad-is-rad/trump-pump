@@ -9,7 +9,7 @@ const EXAMPLE_SIGNALS = [
     level: 1,
     trigger: "Stock Purchase",
     date: "Feb 9, 2026",
-    details: "Congress member purchased $3.0M+ of DELL stock at $126.01 per share.",
+    details: "Trump purchased $3.0M+ of DELL stock at $126.01 per share.",
     levelClass: "",
   },
   {

@@ -176,23 +176,54 @@ export default function NotificationsPage() {
         </ul>
       </div>
 
-      {/* Subscribe link */}
-      <a
-        href={PUSHOVER_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="btn-ghost"
-        style={{
-          display: "inline-block",
-          padding: "8px 16px",
-          fontSize: "12px",
-          textDecoration: "none",
-          color: "#C8C8DC",
-          marginBottom: "12px",
-        }}
-      >
-        Enable Pushover Notifications &rarr;
-      </a>
+      {/* Action buttons */}
+      <div className="flex gap-3" style={{ marginBottom: "12px" }}>
+        <a
+          href={PUSHOVER_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-ghost"
+          style={{
+            display: "inline-block",
+            padding: "8px 16px",
+            fontSize: "12px",
+            textDecoration: "none",
+            color: "#C8C8DC",
+          }}
+        >
+          Enable Pushover Notifications &rarr;
+        </a>
+        <a
+          href="https://apps.apple.com/us/app/pushover-notifications/id506088175"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-ghost"
+          style={{
+            display: "inline-block",
+            padding: "8px 16px",
+            fontSize: "12px",
+            textDecoration: "none",
+            color: "#C8C8DC",
+          }}
+        >
+          iOS App
+        </a>
+        <a
+          href="https://play.google.com/store/apps/details?id=net.superblock.pushover"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-ghost"
+          style={{
+            display: "inline-block",
+            padding: "8px 16px",
+            fontSize: "12px",
+            textDecoration: "none",
+            color: "#C8C8DC",
+          }}
+        >
+          Android App
+        </a>
+      </div>
 
       {/* Pricing note */}
       <p
@@ -232,36 +263,20 @@ export default function NotificationsPage() {
           page and click &ldquo;Unsubscribe&rdquo;, or remove Trump Pump from
           your subscriptions in the Pushover app.
         </p>
-        <div className="flex gap-3">
-          <a
-            href={PUSHOVER_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-ghost"
-            style={{
-              padding: "6px 14px",
-              fontSize: "12px",
-              textDecoration: "none",
-              color: "#C8C8DC",
-            }}
-          >
-            Manage Subscription
-          </a>
-          <a
-            href="https://pushover.net/apps"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-ghost"
-            style={{
-              padding: "6px 14px",
-              fontSize: "12px",
-              textDecoration: "none",
-              color: "#C8C8DC",
-            }}
-          >
-            Get the Pushover App
-          </a>
-        </div>
+        <a
+          href={PUSHOVER_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-ghost"
+          style={{
+            padding: "6px 14px",
+            fontSize: "12px",
+            textDecoration: "none",
+            color: "#C8C8DC",
+          }}
+        >
+          Manage Subscription
+        </a>
       </div>
 
       {/* Future notification channels */}
