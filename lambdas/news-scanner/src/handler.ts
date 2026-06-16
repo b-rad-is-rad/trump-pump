@@ -4,7 +4,7 @@ import { getSSMParam, putSSMParam } from "../../shared/ssm";
 import { initAnthropic } from "../../shared/anthropic";
 import { eventExists, writeEvent } from "../../shared/events";
 import { sendSignalGenMessage } from "../../shared/sqs";
-import { validateTicker } from "../../shared/ticker";
+import { validateTicker, fetchPrice } from "../../shared/ticker";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const SSM_PREFIX = "/trump-pump";
@@ -418,6 +418,7 @@ export async function handler(): Promise<void> {
         result.ticker = validTicker;
       }
 
+      const priceAtEvent = await fetchPrice(result.ticker, result.event_date);
       for (const eventType of result.event_types) {
         const sortKey = `${eventType}#${result.event_date}`;
         const exists = await eventExists(TABLE_NAME, result.ticker, sortKey);
@@ -432,6 +433,7 @@ export async function handler(): Promise<void> {
           source_feed: feed.id,
           article_title: article.title,
           article_url: article.url,
+          price_at_event: priceAtEvent,
         });
 
         console.log(`  -> Created event: ${result.ticker} ${sortKey} (rating: ${result.signal_rating})`);
@@ -496,11 +498,13 @@ export async function handler(): Promise<void> {
           continue;
         }
 
+        const catalystPrice = await fetchPrice(result.ticker, result.event_date);
         await writeEvent(TABLE_NAME, result.ticker, sortKey, "catalyst", result.event_date, {
           ...result,
           source_feed: feed.id,
           article_title: article.title,
           article_url: article.url,
+          price_at_event: catalystPrice,
         });
 
         console.log(`  -> Catalyst created: ${result.ticker} ${sortKey} (rating: ${result.signal_rating})`);
