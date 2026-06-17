@@ -448,19 +448,7 @@ export async function handler(): Promise<void> {
         eventsCreated++;
       }
 
-      const isMacro = result.event_types.includes("macro_bullish");
-      await sendSignalGenMessage(
-        result.ticker,
-        isMacro
-          ? {
-              reasoning: result.reasoning,
-              quote: article.title,
-              event_date: result.event_date,
-              source: `news-${feed.id}`,
-              url: article.url,
-            }
-          : undefined
-      );
+      await sendSignalGenMessage(result.ticker);
     }
 
     // Catalyst pass: check non-Trump articles for tracked ticker news

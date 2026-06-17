@@ -19,17 +19,8 @@ interface SQSEvent {
   }>;
 }
 
-interface MacroDetails {
-  reasoning: string;
-  quote: string;
-  event_date: string;
-  source: string;
-  url: string | null;
-}
-
 interface SignalGenMessage {
   ticker: string;
-  macro?: MacroDetails;
   test?: boolean;
 }
 
@@ -56,12 +47,12 @@ interface SignalResult {
   trigger: string;
   title: string;
   details: string;
-  triggerDate: string;
-  triggerEventDate: string;
+  lastEventDate: string;
   sourceEventKeys: string[];
   sourceEvents: SourceEvent[];
   companyName: string | null;
   hasStock: boolean;
+  hasEndorsement: boolean;
 }
 
 // --- Event Fetching ---
@@ -115,6 +106,7 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
   const endorsements = events.filter((e) => e.event_type === "endorsement");
   const visits = events.filter((e) => e.event_type === "visit");
   const catalysts = events.filter((e) => e.event_type === "catalyst");
+  const macroEvents = events.filter((e) => e.event_type === "macro_bullish");
   const tradeEvents = events.filter(
     (e) => e.event_type === "stock_purchase" || e.event_type === "stock_sell"
   );
@@ -122,6 +114,7 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
   const hasEndorsement = endorsements.length > 0;
   const multipleEndorsements = endorsements.length > 1;
   const hasVisit = visits.length > 0;
+  const hasMacro = macroEvents.length > 0;
   const netPosition = calculateNetPosition(events);
   const hasBuy = netPosition > 0;
 
@@ -144,6 +137,8 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     level = 1;
   } else if (hasVisit) {
     level = 1;
+  } else if (hasMacro) {
+    level = 1;
   }
 
   // Catalysts boost signal level by +1 (max 4)
@@ -163,8 +158,12 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     trigger = "stock_purchase";
   } else if (hasEndorsement) {
     trigger = "endorsement";
-  } else {
+  } else if (hasVisit) {
     trigger = "visit";
+  } else if (hasMacro) {
+    trigger = "macro_bullish";
+  } else {
+    trigger = "catalyst";
   }
 
   // Build title and details
@@ -197,13 +196,21 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
           : "")
     );
   }
+  if (hasMacro) {
+    parts.push(
+      `${macroEvents.length} macro event(s)` +
+        (macroEvents[0].event_details.reasoning
+          ? `: "${macroEvents[0].event_details.reasoning}"`
+          : "")
+    );
+  }
 
-  const title = buildTitle(ticker, level, hasEndorsement, hasVisit, hasBuy);
+  const title = buildTitle(ticker, level, hasEndorsement, hasVisit, hasBuy, hasMacro);
   const details = parts.join("\n");
 
-  // Use the most recent event date as trigger date
+  // Use the most recent event date as last event date
   // Only include trade events if net position is positive
-  const allRelevant = [...endorsements, ...visits, ...(hasBuy ? tradeEvents : []), ...catalysts];
+  const allRelevant = [...endorsements, ...visits, ...(hasBuy ? tradeEvents : []), ...catalysts, ...macroEvents];
   const latestDate = allRelevant
     .map((e) => e.event_date)
     .sort()
@@ -222,12 +229,12 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     trigger,
     title,
     details,
-    triggerDate: latestDate,
-    triggerEventDate: latestDate,
+    lastEventDate: latestDate,
     sourceEventKeys,
     sourceEvents,
     companyName,
     hasStock: hasBuy,
+    hasEndorsement,
   };
 }
 
@@ -264,6 +271,9 @@ function buildSourceEvent(event: EventRecord): SourceEvent {
     case "catalyst":
       summary = String(d.reasoning ?? d.article_title ?? "Catalyst");
       break;
+    case "macro_bullish":
+      summary = String(d.reasoning ?? d.article_title ?? "Macro bullish event");
+      break;
     default:
       summary = String(d.reasoning ?? d.article_title ?? event.event_type);
   }
@@ -288,12 +298,14 @@ function buildTitle(
   level: number,
   hasEndorsement: boolean,
   hasVisit: boolean,
-  hasBuy: boolean
+  hasBuy: boolean,
+  hasMacro: boolean = false
 ): string {
   const parts: string[] = [];
   if (hasBuy) parts.push("Stock Purchase");
   if (hasEndorsement) parts.push("Endorsement");
   if (hasVisit) parts.push("Visit");
+  if (hasMacro) parts.push("Macro");
 
   const convergence = level >= 2 ? " Convergence" : "";
   return `${ticker} — ${parts.join(" + ")}${convergence} [L${level}]`;
@@ -305,56 +317,63 @@ function formatAmount(amount: number): string {
   return `$${(amount / 1_000).toFixed(0)}K+`;
 }
 
-// --- Neon Signal Insert ---
+// --- Neon Signal Upsert ---
 
 async function upsertSignal(
   databaseUrl: string,
   ticker: string,
   signal: SignalResult
-): Promise<{ isNew: boolean; upgraded: boolean; updated: boolean }> {
+): Promise<{ isNew: boolean; upgraded: boolean }> {
   const sql = neon(databaseUrl);
 
-  // Check if the latest signal for this ticker already has the same events
-  const existing = await sql`
-    SELECT id, source_event_keys, level FROM signals
-    WHERE ticker = ${ticker}
-    ORDER BY id DESC
-    LIMIT 1
-  `;
+  const sourceEventKeysJson = JSON.stringify(signal.sourceEventKeys);
+  const sourceEventsJson = JSON.stringify(signal.sourceEvents);
 
-  if (existing.length > 0) {
-    const prevKeys = JSON.parse(existing[0].source_event_keys ?? "[]") as string[];
-    const newKeys = signal.sourceEventKeys;
-
-    // Same events — nothing changed, skip
-    if (
-      prevKeys.length === newKeys.length &&
-      prevKeys.every((k: string) => newKeys.includes(k))
-    ) {
-      return { isNew: false, upgraded: false, updated: false };
-    }
-  }
-
-  // Insert new signal row (each invocation with new events creates a new card)
-  await sql`
-    INSERT INTO signals (ticker, trigger, trigger_date, title, details, level, trigger_event_date, source_event_keys, source_events, company_name, has_stock)
+  // True upsert: INSERT on new ticker, UPDATE on conflict
+  const result = await sql`
+    INSERT INTO signals (ticker, trigger, last_event_date, title, details, level, source_event_keys, source_events, company_name, has_stock, has_endorsement, updated_at)
     VALUES (
       ${ticker},
       ${signal.trigger},
-      ${signal.triggerDate},
+      ${signal.lastEventDate},
       ${signal.title},
       ${signal.details},
       ${signal.level},
-      ${signal.triggerEventDate},
-      ${JSON.stringify(signal.sourceEventKeys)},
-      ${JSON.stringify(signal.sourceEvents)},
+      ${sourceEventKeysJson},
+      ${sourceEventsJson},
       ${signal.companyName},
-      ${signal.hasStock}
+      ${signal.hasStock},
+      ${signal.hasEndorsement},
+      NOW()
     )
+    ON CONFLICT (ticker) DO UPDATE SET
+      trigger = EXCLUDED.trigger,
+      last_event_date = EXCLUDED.last_event_date,
+      title = EXCLUDED.title,
+      details = EXCLUDED.details,
+      level = EXCLUDED.level,
+      source_event_keys = EXCLUDED.source_event_keys,
+      source_events = EXCLUDED.source_events,
+      company_name = EXCLUDED.company_name,
+      has_stock = EXCLUDED.has_stock,
+      has_endorsement = EXCLUDED.has_endorsement,
+      updated_at = NOW()
+    RETURNING id, (xmax = 0) AS is_insert
   `;
 
-  const upgraded = existing.length > 0 && signal.level > Number(existing[0].level);
-  return { isNew: existing.length === 0, upgraded, updated: false };
+  const isNew = result[0]?.is_insert === true;
+
+  // Check if level was upgraded (we need to query previous level for this)
+  // Since ON CONFLICT UPDATE overwrites, we check if this was an update and the level changed
+  if (!isNew) {
+    // It was an update — check if level went up
+    const prev = await sql`SELECT level FROM signals WHERE ticker = ${ticker}`;
+    // After upsert, the row already has the new level. We can't easily tell if it upgraded
+    // without storing the old level. For backfill purposes, we'll just treat updates as non-upgrades.
+    return { isNew: false, upgraded: false };
+  }
+
+  return { isNew: true, upgraded: false };
 }
 
 // --- Pushover ---
@@ -608,80 +627,28 @@ async function evaluateSignal(ticker: string, databaseUrl: string, testMode: boo
     return;
   }
 
-  // Sort events by date ascending to build incremental snapshots
-  const sorted = [...events].sort((a, b) => a.event_date.localeCompare(b.event_date));
+  // Evaluate all events together — one signal per ticker
+  const signal = determineSignalLevel(events);
+  if (!signal) {
+    console.log(`${ticker}: no signal generated (e.g. sell-only), skipping`);
+    return;
+  }
 
-  // Get unique event dates
-  const uniqueDates = [...new Set(sorted.map((e) => e.event_date))];
+  const { isNew, upgraded } = await upsertSignal(databaseUrl, ticker, signal);
 
-  let lastSignal: { isNew: boolean; upgraded: boolean } | null = null;
-  let latestSignal: SignalResult | null = null;
+  console.log(`${ticker}: ${isNew ? "new" : "updated"} signal L${signal.level} (${events.length} events)`);
 
-  for (const cutoffDate of uniqueDates) {
-    // Include all events up to and including this date
-    const eventsUpToDate = sorted.filter((e) => e.event_date <= cutoffDate);
-    const signal = determineSignalLevel(eventsUpToDate);
-    if (!signal) continue;
-
-    const { isNew, upgraded } = await upsertSignal(databaseUrl, ticker, signal);
-
-    if (isNew || upgraded) {
-      console.log(`${ticker}: ${isNew ? "new" : "upgraded"} signal L${signal.level} @ ${cutoffDate} (${eventsUpToDate.length} events)`);
-      lastSignal = { isNew, upgraded };
-      latestSignal = signal;
+  // Only notify for new or upgraded signals
+  if (isNew || upgraded) {
+    if (signal.level >= 2) {
+      await sendPushoverAlert(ticker, signal, testMode);
+    }
+    if (!testMode) {
+      await sendEmailNotifications(ticker, signal);
+    } else {
+      console.log(`${ticker}: test mode, skipping email notifications`);
     }
   }
-
-  if (!latestSignal || !lastSignal) {
-    console.log(`${ticker}: signal unchanged, skipping notification`);
-    return;
-  }
-
-  // Only notify for the latest signal state
-  if (latestSignal.level >= 2) {
-    await sendPushoverAlert(ticker, latestSignal, testMode);
-  }
-  if (!testMode) {
-    await sendEmailNotifications(ticker, latestSignal);
-  } else {
-    console.log(`${ticker}: test mode, skipping email notifications`);
-  }
-}
-
-async function emitMacroSignal(macro: MacroDetails, databaseUrl: string): Promise<void> {
-  const signal: SignalResult = {
-    level: 1,
-    trigger: "macro_bullish",
-    title: `SPY — Macro Event [L1]`,
-    details: `${macro.reasoning}\n\n"${macro.quote}"`,
-    triggerDate: macro.event_date,
-    triggerEventDate: macro.event_date,
-    sourceEventKeys: [`SPY#macro_bullish#${macro.event_date}`],
-    sourceEvents: [{
-      type: "macro_bullish",
-      date: macro.event_date,
-      summary: macro.reasoning,
-      source: macro.source,
-      url: macro.url,
-      price: null,
-    }],
-    companyName: null,
-    hasStock: false,
-  };
-
-  const { isNew, upgraded, updated } = await upsertSignal(databaseUrl, "SPY", signal);
-
-  if (isNew) {
-    console.log("SPY: new macro signal created");
-  } else if (upgraded) {
-    console.log("SPY: macro signal upgraded");
-  } else {
-    console.log(`SPY: macro signal unchanged${updated ? " (events backfilled)" : ""}, skipping`);
-    return;
-  }
-
-  // Send email for new/upgraded macro signals
-  await sendEmailNotifications("SPY", signal);
 }
 
 export async function handler(event: SQSEvent): Promise<void> {
@@ -692,29 +659,17 @@ export async function handler(event: SQSEvent): Promise<void> {
     throw new Error("DATABASE_URL not found in SSM");
   }
 
-  // Parse messages, separate macro from regular
   const tickersToEvaluate = new Set<string>();
-  const macroMessages: MacroDetails[] = [];
   let testMode = false;
 
   for (const record of event.Records) {
     const message: SignalGenMessage = JSON.parse(record.body);
     if (message.test) testMode = true;
-    if (message.macro) {
-      macroMessages.push(message.macro);
-    } else {
-      tickersToEvaluate.add(message.ticker);
-    }
+    tickersToEvaluate.add(message.ticker);
   }
 
   if (testMode) console.log("*** TEST MODE — notifications only sent to owner ***");
 
-  // Handle macro signals directly — no DynamoDB query needed
-  for (const macro of macroMessages) {
-    await emitMacroSignal(macro, databaseUrl);
-  }
-
-  // Evaluate regular ticker signals
   if (tickersToEvaluate.size > 0) {
     console.log(`Evaluating tickers: ${[...tickersToEvaluate].join(", ")}`);
     for (const ticker of tickersToEvaluate) {

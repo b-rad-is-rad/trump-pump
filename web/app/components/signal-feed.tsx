@@ -22,8 +22,7 @@ interface Signal {
   id: number;
   ticker: string;
   trigger: string;
-  triggerDate: string;
-  triggerEventDate: string;
+  lastEventDate: string;
   title: string;
   details: string;
   level: number;
@@ -42,7 +41,7 @@ interface Pagination {
 }
 
 const SORT_OPTIONS = [
-  { value: "trigger_date", label: "Signal Date" },
+  { value: "last_event_date", label: "Last Event" },
   { value: "ticker", label: "Ticker" },
 ] as const;
 
@@ -280,12 +279,13 @@ export default function SignalFeed() {
   const [collapsedIds, setCollapsedIds] = useState<Set<number>>(new Set());
 
   const [page, setPage] = useState(1);
-  const [sort, setSort] = useState("trigger_date");
+  const [sort, setSort] = useState("last_event_date");
   const [order, setOrder] = useState<"desc" | "asc">("desc");
   const [searchInput, setSearchInput] = useState("");
   const [tickerInput, setTickerInput] = useState("");
   const [level, setLevel] = useState("");
   const [hasStock, setHasStock] = useState(false);
+  const [hasEndorsement, setHasEndorsement] = useState(false);
 
   const search = useDebounce(searchInput, 300);
   const ticker = useDebounce(tickerInput, 300);
@@ -313,6 +313,7 @@ export default function SignalFeed() {
     if (ticker) params.set("ticker", ticker);
     if (level) params.set("level", level);
     if (hasStock) params.set("has_stock", "true");
+    if (hasEndorsement) params.set("has_endorsement", "true");
 
     try {
       const res = await fetch(`/api/signals?${params}`);
@@ -325,7 +326,7 @@ export default function SignalFeed() {
     } finally {
       setLoading(false);
     }
-  }, [page, sort, order, search, ticker, level, hasStock]);
+  }, [page, sort, order, search, ticker, level, hasStock, hasEndorsement]);
 
   useEffect(() => {
     fetchSignals();
@@ -488,6 +489,20 @@ export default function SignalFeed() {
                 Has Stock?
               </button>
               <button
+                onClick={() => { setHasEndorsement(!hasEndorsement); setPage(1); }}
+                className="input-field"
+                title="Filter signals with endorsements"
+                style={{
+                  cursor: "pointer",
+                  fontSize: "12px",
+                  color: hasEndorsement ? "var(--accent-orange)" : "var(--text-secondary)",
+                  borderColor: hasEndorsement ? "var(--accent-orange)" : undefined,
+                  background: hasEndorsement ? "rgba(255, 107, 44, 0.08)" : undefined,
+                }}
+              >
+                Endorsed?
+              </button>
+              <button
                 onClick={toggleOrder}
                 title={order === "desc" ? "Descending" : "Ascending"}
                 className="btn-ghost font-data"
@@ -505,7 +520,8 @@ export default function SignalFeed() {
                   setTickerInput("");
                   setLevel("");
                   setHasStock(false);
-                  setSort("trigger_date");
+                  setHasEndorsement(false);
+                  setSort("last_event_date");
                   setOrder("desc");
                   setPage(1);
                 }}
@@ -515,7 +531,7 @@ export default function SignalFeed() {
                   padding: "8px 12px",
                   fontSize: "12px",
                   color: "var(--text-dim)",
-                  visibility: (searchInput || tickerInput || level || hasStock || sort !== "trigger_date" || order !== "desc") ? "visible" : "hidden",
+                  visibility: (searchInput || tickerInput || level || hasStock || hasEndorsement || sort !== "last_event_date" || order !== "desc") ? "visible" : "hidden",
                 }}
               >
                 ✕
@@ -654,7 +670,7 @@ export default function SignalFeed() {
                         className="font-data text-xs"
                         style={{ color: "var(--text-dim)" }}
                       >
-                        {formatDate(signal.triggerDate)}
+                        {formatDate(signal.lastEventDate)}
                       </span>
                     </div>
                   </div>
@@ -699,20 +715,6 @@ export default function SignalFeed() {
                     </button>
                   )}
 
-                  {/* Event date if different from trigger (only when collapsed) */}
-                  {!isExpanded && signal.triggerEventDate && signal.triggerEventDate !== signal.triggerDate && (
-                    <div
-                      className="flex items-center gap-2 mt-3 pt-3"
-                      style={{ borderTop: "1px solid var(--border-subtle)" }}
-                    >
-                      <span
-                        className="font-data text-xs"
-                        style={{ color: "var(--accent-purple-light)" }}
-                      >
-                        Event {formatDate(signal.triggerEventDate)}
-                      </span>
-                    </div>
-                  )}
                 </div>
               </div>
             );

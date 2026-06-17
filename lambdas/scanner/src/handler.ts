@@ -330,19 +330,7 @@ export async function handler(): Promise<void> {
         }
       }
 
-      const isMacro = sentiment.eventTypes.includes("macro_bullish");
-      await sendSignalGenMessage(
-        sentiment.ticker,
-        isMacro
-          ? {
-              reasoning: sentiment.reasoning,
-              quote: sentiment.quote,
-              event_date: eventDate,
-              source: "truth-social",
-              url: null,
-            }
-          : undefined
-      );
+      await sendSignalGenMessage(sentiment.ticker);
       console.log(`Signal queued for $${sentiment.ticker}`);
       alertsSent++;
     }
