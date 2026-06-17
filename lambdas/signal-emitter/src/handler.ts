@@ -11,7 +11,6 @@ const SSM_PREFIX = "/trump-pump";
 const FROM_EMAIL = "alerts@trump-pump.lol";
 const SITE_URL = "https://trump-pump.lol";
 const EVENTS_TABLE = process.env.EVENTS_TABLE || "trump-pump-events";
-const EVENTS_DATE_INDEX = process.env.EVENTS_DATE_INDEX || "ticker-event-date-index";
 
 interface SQSEvent {
   Records: Array<{
@@ -57,19 +56,13 @@ interface SignalResult {
 
 // --- Event Fetching ---
 
-async function getRecentEvents(ticker: string): Promise<EventRecord[]> {
-  const sixMonthsAgo = new Date();
-  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-  const sinceDate = sixMonthsAgo.toISOString().split("T")[0];
-
+async function getAllEvents(ticker: string): Promise<EventRecord[]> {
   const result = await ddb.send(
     new QueryCommand({
       TableName: EVENTS_TABLE,
-      IndexName: EVENTS_DATE_INDEX,
-      KeyConditionExpression: "ticker = :ticker AND event_date >= :since",
+      KeyConditionExpression: "ticker = :ticker",
       ExpressionAttributeValues: {
         ":ticker": ticker,
-        ":since": sinceDate,
       },
       ScanIndexForward: false,
     })
@@ -415,7 +408,9 @@ async function sendPushoverAlert(
       token: apiToken,
       user: groupKey,
       title: signal.title,
-      message: signal.details,
+      message: `${signal.details}\n\n${SITE_URL}/feed`,
+      url: `${SITE_URL}/feed`,
+      url_title: "View Signal Feed",
       priority,
       sound: "persistent",
     }),
@@ -634,8 +629,8 @@ async function sendEmailNotifications(
 // --- Main ---
 
 async function evaluateSignal(ticker: string, databaseUrl: string, testMode: boolean = false): Promise<void> {
-  const events = await getRecentEvents(ticker);
-  console.log(`${ticker}: ${events.length} events`);
+  const events = await getAllEvents(ticker);
+  console.log(`${ticker}: ${events.length} events found`);
 
   if (events.length === 0) {
     console.log(`${ticker}: no events, skipping`);

@@ -327,6 +327,8 @@ async function sendFilingAlert(
     `${totalPurchases} purchase(s), ${totalSales} sale(s)`,
     ``,
     `Tickers: ${tickers.join(", ")}`,
+    ``,
+    `https://trump-pump.lol/feed`,
   ].join("\n");
 
   const response = await fetch("https://api.pushover.net/1/messages.json", {
@@ -337,6 +339,8 @@ async function sendFilingAlert(
       user: userKey,
       title: `${testMode ? "[TEST] " : ""}278-T Filing (${fileDate}) — ${totalTrades} trades`,
       message,
+      url: "https://trump-pump.lol/feed",
+      url_title: "View Signal Feed",
       priority: 0,
       sound: "persistent",
     }),
