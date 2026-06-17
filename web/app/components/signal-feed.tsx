@@ -486,7 +486,7 @@ export default function SignalFeed() {
                   background: hasStock ? "rgba(255, 107, 44, 0.08)" : undefined,
                 }}
               >
-                Has Stock?
+                Has Trades?
               </button>
               <button
                 onClick={() => { setHasEndorsement(!hasEndorsement); setPage(1); }}
