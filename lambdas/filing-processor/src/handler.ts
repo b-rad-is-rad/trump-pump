@@ -27,6 +27,7 @@ interface LambdaEvent {
   bucket: string;
   key?: string;      // omit to process all PDFs in the bucket
   file_date?: string; // optional override; parsed from key if omitted
+  test?: boolean;     // test mode: notifications only sent to owner
 }
 
 function parseDateFromKey(key: string): string {
@@ -41,6 +42,15 @@ function parseDateFromKey(key: string): string {
     const month = usMatch[1].padStart(2, "0");
     const day = usMatch[2].padStart(2, "0");
     return `${usMatch[3]}-${month}-${day}`;
+  }
+
+  // "Donald J. Trump 9.3.25 278-T.pdf" (2-digit year)
+  const shortYearMatch = key.match(/(\d{1,2})\.(\d{1,2})\.(\d{2})(?!\d)/);
+  if (shortYearMatch) {
+    const month = shortYearMatch[1].padStart(2, "0");
+    const day = shortYearMatch[2].padStart(2, "0");
+    const year = parseInt(shortYearMatch[3]) >= 50 ? `19${shortYearMatch[3]}` : `20${shortYearMatch[3]}`;
+    return `${year}-${month}-${day}`;
   }
 
   throw new Error(`Could not parse date from key: ${key}`);
@@ -81,6 +91,8 @@ async function downloadPdf(bucket: string, key: string): Promise<Buffer> {
 }
 
 const HIGH_VALUE_PATTERNS = [
+  "$100,001",
+  "$250,001",
   "$500,001",
   "$1,000,001",
   "$5,000,001",
@@ -119,12 +131,12 @@ async function extractTextFromPdf(pdfBuffer: Buffer): Promise<string> {
   }
 
   const fullText = filteredPages.join("\n\n");
-  console.log(`Extracted ${result.numpages} pages, kept ${keptPages} pages with >= $500K transactions`);
+  console.log(`Extracted ${result.numpages} pages, kept ${keptPages} pages with >= $100K transactions`);
   console.log(`Text size: ${fullText.length} chars (filtered from ${result.text.length} chars)`);
   return fullText;
 }
 
-const EXTRACTION_PROMPT = `Analyze the following extracted text from an OGE Form 278-T financial disclosure. Extract ALL stock transactions (purchases and sales) with an amount of $500,001 or higher.
+const EXTRACTION_PROMPT = `Analyze the following extracted text from an OGE Form 278-T financial disclosure. Extract ALL stock transactions (purchases and sales) with an amount of $100,001 or higher.
 
 IMPORTANT: Only include STOCK transactions. Skip any line items that are bonds, notes, or fixed-income instruments. Indicators of bonds/notes to EXCLUDE:
 - Contains a percentage/coupon rate (e.g., "4.5%", "3.875%")
@@ -136,10 +148,12 @@ For each stock transaction, provide:
 - description: The name as it appears in the filing
 - type: "purchase" or "sale"
 - transaction_date: The date in YYYY-MM-DD format
-- amount_range_min: The minimum of the disclosed range as a number (e.g., 500001, 1000001, 5000001)
-- amount_range_max: The maximum of the disclosed range as a number (e.g., 1000000, 5000000, 25000000)
+- amount_range_min: The minimum of the disclosed range as a number (e.g., 100001, 250001, 500001, 1000001)
+- amount_range_max: The maximum of the disclosed range as a number (e.g., 250000, 500000, 1000000, 5000000)
 
 The amount ranges used in 278-T forms are:
+- $100,001 - $250,000
+- $250,001 - $500,000
 - $500,001 - $1,000,000
 - $1,000,001 - $5,000,000
 - $5,000,001 - $25,000,000
@@ -148,7 +162,7 @@ The amount ranges used in 278-T forms are:
 Respond with ONLY a JSON array, no markdown fences, no explanation. Example:
 [{"ticker":"NVDA","description":"NVIDIA CORP","type":"purchase","transaction_date":"2026-02-10","amount_range_min":1000001,"amount_range_max":5000000}]
 
-Be thorough - scan the entire text. Include ALL stock transactions >= $500,001.`;
+Be thorough - scan the entire text. Include ALL stock transactions >= $100,001.`;
 
 async function repromptFilingTicker(
   client: ReturnType<typeof initAnthropic>,
@@ -175,23 +189,20 @@ async function extractTrades(pdfBuffer: Buffer, fileDate: string): Promise<Filin
   const client = initAnthropic();
   const pdfText = await extractTextFromPdf(pdfBuffer);
 
-  const response = await client.messages.create({
-    model: "claude-opus-4-20250514",
-    max_tokens: 16384,
+  const stream = client.messages.stream({
+    model: "claude-opus-4-6",
+    max_tokens: 32768,
     messages: [
       {
         role: "user",
-        content: `${EXTRACTION_PROMPT}\n\n--- FILING TEXT ---\n${pdfText}`,
-      },
-      {
-        role: "assistant",
-        content: "[",
+        content: `${EXTRACTION_PROMPT}\n\n--- FILING TEXT ---\n${pdfText}\n\nRespond with ONLY the JSON array, starting with [`,
       },
     ],
   });
 
+  const response = await stream.finalMessage();
+  console.log(`Opus response: stop_reason=${response.stop_reason}, usage=${JSON.stringify(response.usage)}`);
   let responseText = response.content[0].type === "text" ? response.content[0].text : "";
-  responseText = "[" + responseText;
   responseText = responseText.replace(/```json\s*/g, "").replace(/```\s*/g, "").trim();
 
   // Extract JSON array if model included surrounding text
@@ -222,7 +233,7 @@ async function extractTrades(pdfBuffer: Buffer, fileDate: string): Promise<Filin
     return true;
   });
 
-  console.log(`Extracted ${rawTrades.length} trades, filtered ${rawTrades.length - stockTrades.length} bonds/notes, ${trades.length} unique stock trades >= $500K`);
+  console.log(`Extracted ${rawTrades.length} trades, filtered ${rawTrades.length - stockTrades.length} bonds/notes, ${trades.length} unique stock trades >= $100K`);
 
   // Validate tickers via Yahoo Finance
   const validatedTrades: typeof trades = [];
@@ -292,7 +303,9 @@ function formatAmount(min: number): string {
   if (min >= 25_000_001) return "$25M+";
   if (min >= 5_000_001) return "$5M+";
   if (min >= 1_000_001) return "$1M+";
-  return "$500K+";
+  if (min >= 500_001) return "$500K+";
+  if (min >= 250_001) return "$250K+";
+  return "$100K+";
 }
 
 async function sendFilingAlert(
@@ -300,11 +313,12 @@ async function sendFilingAlert(
   totalTrades: number,
   totalPurchases: number,
   totalSales: number,
-  tickers: string[]
+  tickers: string[],
+  testMode: boolean = false
 ): Promise<void> {
-  const groupKey = await getSSMParam(`${SSM_PREFIX}/pushover-group-key`, true);
+  const userKey = await getSSMParam(`${SSM_PREFIX}/${testMode ? "pushover-owner-key" : "pushover-group-key"}`, true);
   const apiToken = await getSSMParam(`${SSM_PREFIX}/pushover-api-token`, true);
-  if (!groupKey || !apiToken) {
+  if (!userKey || !apiToken) {
     console.log("Pushover credentials not found, skipping filing alert");
     return;
   }
@@ -320,8 +334,8 @@ async function sendFilingAlert(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       token: apiToken,
-      user: groupKey,
-      title: `278-T Filing (${fileDate}) — ${totalTrades} trades`,
+      user: userKey,
+      title: `${testMode ? "[TEST] " : ""}278-T Filing (${fileDate}) — ${totalTrades} trades`,
       message,
       priority: 0,
       sound: "persistent",
@@ -353,7 +367,7 @@ async function writeEvents(trades: FilingTrade[]): Promise<void> {
   }
 }
 
-async function processSingleFiling(bucket: string, key: string, fileDate: string): Promise<FilingTrade[]> {
+async function processSingleFiling(bucket: string, key: string, fileDate: string, testMode: boolean = false): Promise<FilingTrade[]> {
   console.log(`Processing filing: s3://${bucket}/${key} (filed: ${fileDate})`);
 
   // Step 1: Download PDF from S3
@@ -373,15 +387,18 @@ async function processSingleFiling(bucket: string, key: string, fileDate: string
   console.log("Writing events to DynamoDB...");
   await writeEvents(enrichedTrades);
 
-  // Step 5: Send Pushover notification summarizing the filing
-  const tickers = [...new Set(enrichedTrades.map((t) => t.ticker))];
-  const purchases = enrichedTrades.filter((t) => t.type === "purchase");
-  const sales = enrichedTrades.filter((t) => t.type !== "purchase");
-  await sendFilingAlert(fileDate, enrichedTrades.length, purchases.length, sales.length, tickers);
+  // Step 5: Send Pushover notification and signal gen messages (only if trades found)
+  if (enrichedTrades.length > 0) {
+    const tickers = [...new Set(enrichedTrades.map((t) => t.ticker))];
+    const purchases = enrichedTrades.filter((t) => t.type === "purchase");
+    const sales = enrichedTrades.filter((t) => t.type !== "purchase");
+    await sendFilingAlert(fileDate, enrichedTrades.length, purchases.length, sales.length, tickers, testMode);
 
-  // Step 6: Send signal gen messages for each ticker in the filing
-  for (const ticker of tickers) {
-    await sendSignalGenMessage(ticker);
+    for (const ticker of tickers) {
+      await sendSignalGenMessage(ticker, undefined, testMode);
+    }
+  } else {
+    console.log("No trades found, skipping notifications and signal gen.");
   }
 
   console.log(`Done. Processed ${enrichedTrades.length} trades from ${key}.`);
@@ -395,10 +412,13 @@ export async function handler(event: LambdaEvent): Promise<{ trades: FilingTrade
     process.env.ANTHROPIC_API_KEY = apiKey;
   }
 
+  const testMode = event.test ?? false;
+  if (testMode) console.log("*** TEST MODE — notifications only sent to owner ***");
+
   // Single file mode
   if (event.key) {
     const fileDate = event.file_date || parseDateFromKey(event.key);
-    const trades = await processSingleFiling(event.bucket, event.key, fileDate);
+    const trades = await processSingleFiling(event.bucket, event.key, fileDate, testMode);
     return { trades, count: trades.length };
   }
 
@@ -411,7 +431,7 @@ export async function handler(event: LambdaEvent): Promise<{ trades: FilingTrade
   for (const key of keys) {
     try {
       const fileDate = parseDateFromKey(key);
-      const trades = await processSingleFiling(event.bucket, key, fileDate);
+      const trades = await processSingleFiling(event.bucket, key, fileDate, testMode);
       allTrades.push(...trades);
     } catch (err) {
       console.error(`Failed to process ${key}:`, err);

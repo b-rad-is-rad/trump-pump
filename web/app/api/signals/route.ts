@@ -22,7 +22,8 @@ export async function GET(request: NextRequest) {
   const search = searchParams.get("q");
   const level = searchParams.get("level");
   const hasStock = searchParams.get("has_stock");
-  const sortBy = searchParams.get("sort") || "trigger_date";
+  const hasEndorsement = searchParams.get("has_endorsement");
+  const sortBy = searchParams.get("sort") || "last_event_date";
   const sortDir = searchParams.get("order") === "asc" ? "asc" : "desc";
   const offset = (page - 1) * limit;
 
@@ -44,6 +45,10 @@ export async function GET(request: NextRequest) {
     conditions.push(eq(signals.hasStock, true));
   }
 
+  if (hasEndorsement === "true") {
+    conditions.push(eq(signals.hasEndorsement, true));
+  }
+
   if (search) {
     // Use ILIKE for fuzzy substring matching alongside tsvector for stemming/ranking
     const likePattern = `%${search}%`;
@@ -59,11 +64,10 @@ export async function GET(request: NextRequest) {
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
   const sortColumns = {
-    trigger_date: signals.triggerDate,
-    event_date: signals.triggerEventDate,
+    last_event_date: signals.lastEventDate,
     ticker: signals.ticker,
   } as const;
-  const sortCol = sortColumns[sortBy as keyof typeof sortColumns] ?? signals.triggerDate;
+  const sortCol = sortColumns[sortBy as keyof typeof sortColumns] ?? signals.lastEventDate;
   const orderFn = sortDir === "asc" ? asc : desc;
 
   const [rows, countResult] = await Promise.all([

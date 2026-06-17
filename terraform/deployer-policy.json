@@ -65,7 +65,6 @@
         "dynamodb:UntagResource"
       ],
       "Resource": [
-        "arn:aws:dynamodb:us-east-1:615292856538:table/trump-stock-filings",
         "arn:aws:dynamodb:us-east-1:615292856538:table/trump-pump-*"
       ]
     },

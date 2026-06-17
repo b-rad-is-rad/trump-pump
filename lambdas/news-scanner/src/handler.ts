@@ -281,15 +281,23 @@ async function analyzeCatalyst(article: Article, tracked: TrackedTicker[]): Prom
     messages: [
       {
         role: "user",
-        content: `Analyze this news article for material developments affecting any of these companies: ${tickerList}
+        content: `Analyze this news article for concrete, factual events affecting any of these companies: ${tickerList}
 
-Look for:
-- Major contract awards or government deals
-- Significant partnerships or acquisitions
-- Strong earnings or revenue beats
-- Analyst upgrades or price target increases
-- Regulatory approvals or favorable rulings
-- Major product launches or breakthroughs
+Only flag articles that report a SPECIFIC EVENT THAT HAS ALREADY HAPPENED OR BEEN OFFICIALLY ANNOUNCED. Examples:
+- A government contract has been awarded
+- An executive order or policy change has been signed/enacted
+- A regulatory approval or ruling has been issued
+- An acquisition or merger has been announced
+- A military action, sanctions, or trade deal has occurred
+- Official earnings results have been released
+
+Do NOT flag:
+- Speculation, opinion, or analysis pieces
+- Industry trends or market commentary
+- Rumors or unnamed sources predicting future events
+- General coverage of a sector (e.g., "AI is booming")
+- Analyst opinions, price targets, or upgrades
+- Articles that merely mention a company in passing
 
 Title: "${article.title}"
 Description: "${article.description}"
@@ -307,15 +315,15 @@ Respond in JSON only (no markdown, no code fences):
 }
 
 Rating scale:
-1 = Minor news (analyst mention, small partnership)
-2 = Significant development (major contract, strong earnings)
-3 = Transformative event (massive deal, regulatory breakthrough)
+1 = Notable but routine (e.g., small contract, expected earnings beat)
+2 = Significant development (major contract, surprising regulatory action)
+3 = Transformative event (massive deal, landmark ruling, major policy shift)
 
 IMPORTANT: The "reasoning" field must be a neutral, factual summary of what happened. Do NOT include any opinion on whether the event is bullish, bearish, or how it might affect stock prices. Simply describe the event itself.
 
-If the article does not contain a material catalyst for any of the listed companies, set is_signal to false.
+If the article is speculative, opinion-based, or does not describe a concrete event, set is_signal to false.
 
-IMPORTANT: Only flag genuinely material developments. Routine news or minor mentions should NOT be flagged. The ticker MUST be one of: ${tracked.map(t => t.ticker).join(", ")}`,
+IMPORTANT: The ticker MUST be one of: ${tracked.map(t => t.ticker).join(", ")}`,
       },
     ],
   });
@@ -440,19 +448,7 @@ export async function handler(): Promise<void> {
         eventsCreated++;
       }
 
-      const isMacro = result.event_types.includes("macro_bullish");
-      await sendSignalGenMessage(
-        result.ticker,
-        isMacro
-          ? {
-              reasoning: result.reasoning,
-              quote: article.title,
-              event_date: result.event_date,
-              source: `news-${feed.id}`,
-              url: article.url,
-            }
-          : undefined
-      );
+      await sendSignalGenMessage(result.ticker);
     }
 
     // Catalyst pass: check non-Trump articles for tracked ticker news
