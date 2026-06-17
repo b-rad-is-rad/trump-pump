@@ -117,6 +117,7 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
   const hasMacro = macroEvents.length > 0;
   const netPosition = calculateNetPosition(events);
   const hasBuy = netPosition > 0;
+  const hasTrades = tradeEvents.length > 0;
 
   // Determine level
   let level = 0;
@@ -132,6 +133,8 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
   } else if (hasEndorsement && hasVisit) {
     level = 2;
   } else if (hasBuy) {
+    level = 1;
+  } else if (hasTrades) {
     level = 1;
   } else if (hasEndorsement) {
     level = 1;
@@ -156,6 +159,8 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     trigger = "convergence";
   } else if (hasBuy) {
     trigger = "stock_purchase";
+  } else if (hasTrades) {
+    trigger = "stock_sell";
   } else if (hasEndorsement) {
     trigger = "endorsement";
   } else if (hasVisit) {
@@ -168,9 +173,15 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
 
   // Build title and details
   const parts: string[] = [];
-  if (hasBuy) {
-    const formatted = formatAmount(netPosition);
-    parts.push(`Net stock purchases: ${formatted}`);
+  if (hasTrades) {
+    const formatted = formatAmount(Math.abs(netPosition));
+    if (netPosition > 0) {
+      parts.push(`Net stock purchases: ${formatted}`);
+    } else if (netPosition < 0) {
+      parts.push(`Net stock sales: ${formatted}`);
+    } else {
+      parts.push(`Stock trades (net neutral)`);
+    }
   }
   if (hasEndorsement) {
     parts.push(
@@ -205,12 +216,11 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     );
   }
 
-  const title = buildTitle(ticker, level, hasEndorsement, hasVisit, hasBuy, hasMacro);
+  const title = buildTitle(ticker, level, hasEndorsement, hasVisit, hasBuy, hasTrades, hasMacro);
   const details = parts.join("\n");
 
   // Use the most recent event date as last event date
-  // Only include trade events if net position is positive
-  const allRelevant = [...endorsements, ...visits, ...(hasBuy ? tradeEvents : []), ...catalysts, ...macroEvents];
+  const allRelevant = [...endorsements, ...visits, ...tradeEvents, ...catalysts, ...macroEvents];
   const latestDate = allRelevant
     .map((e) => e.event_date)
     .sort()
@@ -233,7 +243,7 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     sourceEventKeys,
     sourceEvents,
     companyName,
-    hasStock: hasBuy,
+    hasStock: hasTrades,
     hasEndorsement,
   };
 }
@@ -299,10 +309,15 @@ function buildTitle(
   hasEndorsement: boolean,
   hasVisit: boolean,
   hasBuy: boolean,
+  hasTrades: boolean,
   hasMacro: boolean = false
 ): string {
   const parts: string[] = [];
-  if (hasBuy) parts.push("Stock Purchase");
+  if (hasBuy) {
+    parts.push("Stock Purchase");
+  } else if (hasTrades) {
+    parts.push("Stock Trade");
+  }
   if (hasEndorsement) parts.push("Endorsement");
   if (hasVisit) parts.push("Visit");
   if (hasMacro) parts.push("Macro");
@@ -620,7 +635,7 @@ async function sendEmailNotifications(
 
 async function evaluateSignal(ticker: string, databaseUrl: string, testMode: boolean = false): Promise<void> {
   const events = await getRecentEvents(ticker);
-  console.log(`${ticker}: ${events.length} events in last 6 months`);
+  console.log(`${ticker}: ${events.length} events`);
 
   if (events.length === 0) {
     console.log(`${ticker}: no events, skipping`);
@@ -630,7 +645,7 @@ async function evaluateSignal(ticker: string, databaseUrl: string, testMode: boo
   // Evaluate all events together — one signal per ticker
   const signal = determineSignalLevel(events);
   if (!signal) {
-    console.log(`${ticker}: no signal generated (e.g. sell-only), skipping`);
+    console.log(`${ticker}: no signal generated (no relevant events), skipping`);
     return;
   }
 
