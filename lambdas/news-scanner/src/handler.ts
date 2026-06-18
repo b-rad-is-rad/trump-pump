@@ -281,23 +281,25 @@ async function analyzeCatalyst(article: Article, tracked: TrackedTicker[]): Prom
     messages: [
       {
         role: "user",
-        content: `Analyze this news article for concrete, factual events affecting any of these companies: ${tickerList}
+        content: `Analyze this news article for concrete, factual events involving GOVERNMENT ACTION or TRUMP-RELATED activity affecting any of these companies: ${tickerList}
 
-Only flag articles that report a SPECIFIC EVENT THAT HAS ALREADY HAPPENED OR BEEN OFFICIALLY ANNOUNCED. Examples:
-- A government contract has been awarded
-- An executive order or policy change has been signed/enacted
-- A regulatory approval or ruling has been issued
-- An acquisition or merger has been announced
-- A military action, sanctions, or trade deal has occurred
-- Official earnings results have been released
+Only flag articles where a SPECIFIC GOVERNMENT OR TRUMP-RELATED EVENT HAS ALREADY HAPPENED OR BEEN OFFICIALLY ANNOUNCED. Examples:
+- A government contract has been awarded to the company
+- An executive order or policy change benefits or impacts the company
+- A regulatory approval or ruling has been issued affecting the company
+- A tariff, trade deal, or sanctions action impacts the company
+- Trump or his administration has taken action involving the company
+- A military or defense procurement decision has been made
 
 Do NOT flag:
+- Company business decisions with no government involvement (new products, store openings, partnerships, hiring, strategy changes)
 - Speculation, opinion, or analysis pieces
 - Industry trends or market commentary
 - Rumors or unnamed sources predicting future events
 - General coverage of a sector (e.g., "AI is booming")
 - Analyst opinions, price targets, or upgrades
 - Articles that merely mention a company in passing
+- Earnings results or financial performance reports
 
 Title: "${article.title}"
 Description: "${article.description}"
