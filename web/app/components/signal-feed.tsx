@@ -286,6 +286,7 @@ export default function SignalFeed() {
   const [level, setLevel] = useState("");
   const [hasStock, setHasStock] = useState(false);
   const [hasEndorsement, setHasEndorsement] = useState(false);
+  const [hideSpy, setHideSpy] = useState(true);
 
   const search = useDebounce(searchInput, 300);
   const ticker = useDebounce(tickerInput, 300);
@@ -416,8 +417,9 @@ export default function SignalFeed() {
         style={{ borderRadius: "12px" }}
       >
         <div style={{ padding: "16px" }}>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="flex flex-1 gap-2">
+          <div className="flex flex-col gap-3">
+            {/* Row 1: Search */}
+            <div className="flex gap-2">
               <input
                 type="text"
                 value={tickerInput}
@@ -439,7 +441,8 @@ export default function SignalFeed() {
                 className="input-field flex-1"
               />
             </div>
-            <div className="flex gap-2 items-center">
+            {/* Row 2: Filters */}
+            <div className="flex flex-wrap gap-2 items-center">
               <select
                 value={level}
                 onChange={(e) => { setLevel(e.target.value); setPage(1); }}
@@ -503,6 +506,20 @@ export default function SignalFeed() {
                 Endorsed?
               </button>
               <button
+                onClick={() => { setHideSpy(!hideSpy); setPage(1); }}
+                className="input-field"
+                title="Hide SPY macro events"
+                style={{
+                  cursor: "pointer",
+                  fontSize: "12px",
+                  color: hideSpy ? "var(--accent-orange)" : "var(--text-secondary)",
+                  borderColor: hideSpy ? "var(--accent-orange)" : undefined,
+                  background: hideSpy ? "rgba(255, 107, 44, 0.08)" : undefined,
+                }}
+              >
+                Hide SPY
+              </button>
+              <button
                 onClick={toggleOrder}
                 title={order === "desc" ? "Descending" : "Ascending"}
                 className="btn-ghost font-data"
@@ -521,6 +538,7 @@ export default function SignalFeed() {
                   setLevel("");
                   setHasStock(false);
                   setHasEndorsement(false);
+                  setHideSpy(true);
                   setSort("last_event_date");
                   setOrder("desc");
                   setPage(1);
@@ -531,7 +549,7 @@ export default function SignalFeed() {
                   padding: "8px 12px",
                   fontSize: "12px",
                   color: "var(--text-dim)",
-                  visibility: (searchInput || tickerInput || level || hasStock || hasEndorsement || sort !== "last_event_date" || order !== "desc") ? "visible" : "hidden",
+                  visibility: (searchInput || tickerInput || level || hasStock || hasEndorsement || !hideSpy || sort !== "last_event_date" || order !== "desc") ? "visible" : "hidden",
                 }}
               >
                 ✕
@@ -584,7 +602,7 @@ export default function SignalFeed() {
         </div>
       ) : (
         <div className="flex flex-col gap-3 stagger">
-          {signals.map((signal) => {
+          {signals.filter((s) => !hideSpy || s.ticker !== "SPY").map((signal) => {
             const hasEvents = signal.sourceEvents && signal.sourceEvents.length > 0;
             const isExpanded = !collapsedIds.has(signal.id);
 

@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import SignalFeed from "../components/signal-feed";
+import NotificationBanner from "../components/notification-banner";
 
 export default async function FeedPage() {
   const { userId, has } = await auth();
@@ -31,6 +32,7 @@ export default async function FeedPage() {
           </div>
         </div>
 
+        <NotificationBanner />
         <SignalFeed />
       </div>
     </div>
