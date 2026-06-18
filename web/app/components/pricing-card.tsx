@@ -5,19 +5,6 @@ export default function PricingCard() {
         className="signal-card"
         style={{ padding: "32px 28px", textAlign: "center" }}
       >
-        <div
-          className="font-display text-xl mb-2"
-          style={{ color: "var(--text-primary)" }}
-        >
-          Get In On The Pump
-        </div>
-        <p
-          className="text-sm mb-5"
-          style={{ color: "var(--text-secondary)", lineHeight: "1.6" }}
-        >
-          Sign up to access the full signal feed with real-time alerts.
-        </p>
-
         {/* Price */}
         <div className="flex items-baseline justify-center gap-1 mb-1">
           <span
