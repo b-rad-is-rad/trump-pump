@@ -1,11 +1,10 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
+import { Resend } from "resend";
 import { getSSMParam } from "../../shared/ssm";
 import { neon } from "@neondatabase/serverless";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-const ses = new SESClient({});
 
 const SSM_PREFIX = "/trump-pump";
 const FROM_EMAIL = "alerts@trump-pump.lol";
@@ -580,50 +579,56 @@ function escapeHtml(str: string): string {
 
 async function sendEmailNotifications(
   ticker: string,
-  signal: SignalResult
+  signal: SignalResult,
+  testMode: boolean = false
 ): Promise<void> {
-  const clerkSecretKey = await getSSMParam(`${SSM_PREFIX}/clerk-secret-key`, true);
-  if (!clerkSecretKey) {
-    console.log("Clerk secret key not found in SSM, skipping email notifications");
+  const resendApiKey = await getSSMParam(`${SSM_PREFIX}/resend-api-key`, true);
+  if (!resendApiKey) {
+    console.log("Resend API key not found in SSM, skipping email notifications");
     return;
   }
 
-  const subscribers = await getSubscriberEmails(clerkSecretKey);
-  if (subscribers.length === 0) {
-    console.log("No subscribers found, skipping email notifications");
-    return;
+  let subscribers: string[];
+  if (testMode) {
+    subscribers = [FROM_EMAIL];
+    console.log("Test mode: sending email only to owner");
+  } else {
+    const clerkSecretKey = await getSSMParam(`${SSM_PREFIX}/clerk-secret-key`, true);
+    if (!clerkSecretKey) {
+      console.log("Clerk secret key not found in SSM, skipping email notifications");
+      return;
+    }
+    subscribers = await getSubscriberEmails(clerkSecretKey);
+    if (subscribers.length === 0) {
+      console.log("No subscribers found, skipping email notifications");
+      return;
+    }
   }
 
   console.log(`Sending email to ${subscribers.length} subscriber(s)`);
 
+  const resend = new Resend(resendApiKey);
   const subject = signal.title;
   const htmlBody = buildSignalEmailHtml(ticker, signal);
   const textBody = `${signal.title}\n\n${signal.details}\n\nView the signal feed: ${SITE_URL}/feed`;
 
-  // Send emails in batches of 50 (SES limit per call is 50 destinations)
+  // Send emails in batches of 50
   const BATCH_SIZE = 50;
   for (let i = 0; i < subscribers.length; i += BATCH_SIZE) {
     const batch = subscribers.slice(i, i + BATCH_SIZE);
 
     try {
-      await ses.send(
-        new SendEmailCommand({
-          Source: `Trump Pump <${FROM_EMAIL}>`,
-          Destination: {
-            BccAddresses: batch,
-          },
-          Message: {
-            Subject: { Data: subject, Charset: "UTF-8" },
-            Body: {
-              Html: { Data: htmlBody, Charset: "UTF-8" },
-              Text: { Data: textBody, Charset: "UTF-8" },
-            },
-          },
-        })
-      );
+      await resend.emails.send({
+        from: `Trump Pump <${FROM_EMAIL}>`,
+        to: FROM_EMAIL,
+        bcc: batch,
+        subject,
+        html: htmlBody,
+        text: textBody,
+      });
       console.log(`Email batch sent (${batch.length} recipients)`);
     } catch (err) {
-      console.error(`SES send failed for batch starting at ${i}:`, err);
+      console.error(`Resend send failed for batch starting at ${i}:`, err);
     }
   }
 }
@@ -655,11 +660,7 @@ async function evaluateSignal(ticker: string, databaseUrl: string, testMode: boo
     if (signal.level >= 2) {
       await sendPushoverAlert(ticker, signal, testMode);
     }
-    if (!testMode) {
-      await sendEmailNotifications(ticker, signal);
-    } else {
-      console.log(`${ticker}: test mode, skipping email notifications`);
-    }
+    await sendEmailNotifications(ticker, signal, testMode);
   }
 }
 

@@ -292,6 +292,9 @@ Only flag articles where a SPECIFIC GOVERNMENT OR TRUMP-RELATED EVENT HAS ALREAD
 - A military or defense procurement decision has been made
 
 Do NOT flag:
+- Investigations or speculative endeavours that may not have any impact on a company.
+- Commentary or opinion that relates to a copany.
+- Political events that are not direct governmental policies or orders.
 - Company business decisions with no government involvement (new products, store openings, partnerships, hiring, strategy changes)
 - Speculation, opinion, or analysis pieces
 - Industry trends or market commentary

@@ -430,11 +430,6 @@ data "aws_iam_policy_document" "signal_emitter_permissions" {
     resources = [aws_sqs_queue.signal_gen.arn]
   }
 
-  # SES - send email notifications
-  statement {
-    actions   = ["ses:SendEmail", "ses:SendRawEmail"]
-    resources = ["arn:aws:ses:${var.aws_region}:*:identity/*"]
-  }
 }
 
 resource "aws_iam_role_policy" "signal_emitter" {
