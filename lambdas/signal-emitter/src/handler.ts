@@ -125,6 +125,8 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     level = 3;
   } else if (hasEndorsement && hasVisit) {
     level = 2;
+  } else if (multipleEndorsements) {
+    level = 2;
   } else if (hasBuy) {
     level = 1;
   } else if (hasTrades) {
