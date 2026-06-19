@@ -311,23 +311,23 @@ export async function handler(): Promise<void> {
     if (sentiment.isSignal && sentiment.ticker && sentiment.eventTypes.length > 0) {
       const eventDate = new Date(post.pubDate).toISOString().split("T")[0];
       const priceAtEvent = await fetchPrice(sentiment.ticker);
-      for (const eventType of sentiment.eventTypes) {
-        const sortKey = `${eventType}#${eventDate}`;
-        const created = await writeEventIfNew(EVENTS_TABLE, sentiment.ticker, sortKey, eventType, eventDate, {
-          source: "truth-social",
-          rating: sentiment.rating,
-          reasoning: sentiment.reasoning,
-          quote: sentiment.quote,
-          post_url: post.url,
-          company_name: sentiment.companyName ?? null,
-          price_at_event: priceAtEvent,
-        });
+      const eventTypePriority = ["endorsement", "visit", "macro_bullish"];
+      const eventType = eventTypePriority.find((t) => sentiment.eventTypes.includes(t)) ?? sentiment.eventTypes[0];
+      const sortKey = `${eventType}#${eventDate}`;
+      const created = await writeEventIfNew(EVENTS_TABLE, sentiment.ticker, sortKey, eventType, eventDate, {
+        source: "truth-social",
+        rating: sentiment.rating,
+        reasoning: sentiment.reasoning,
+        quote: sentiment.quote,
+        post_url: post.url,
+        company_name: sentiment.companyName ?? null,
+        price_at_event: priceAtEvent,
+      });
 
-        if (created) {
-          console.log(`Event created: ${sentiment.ticker} ${sortKey}`);
-        } else {
-          console.log(`Event already exists: ${sentiment.ticker} ${sortKey}`);
-        }
+      if (created) {
+        console.log(`Event created: ${sentiment.ticker} ${sortKey}`);
+      } else {
+        console.log(`Event already exists: ${sentiment.ticker} ${sortKey}`);
       }
 
       await sendSignalGenMessage(sentiment.ticker);

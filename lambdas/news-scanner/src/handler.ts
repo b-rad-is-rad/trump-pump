@@ -432,15 +432,14 @@ export async function handler(): Promise<void> {
       }
 
       const priceAtEvent = await fetchPrice(result.ticker, result.event_date);
-      for (const eventType of result.event_types) {
-        const sortKey = `${eventType}#${result.event_date}`;
-        const exists = await eventExists(TABLE_NAME, result.ticker, sortKey);
+      const eventTypePriority = ["endorsement", "visit", "macro_bullish"];
+      const eventType = eventTypePriority.find((t) => result.event_types.includes(t)) ?? result.event_types[0];
+      const sortKey = `${eventType}#${result.event_date}`;
+      const exists = await eventExists(TABLE_NAME, result.ticker, sortKey);
 
-        if (exists) {
-          console.log(`  -> Event already exists: ${result.ticker} ${sortKey}`);
-          continue;
-        }
-
+      if (exists) {
+        console.log(`  -> Event already exists: ${result.ticker} ${sortKey}`);
+      } else {
         await writeEvent(TABLE_NAME, result.ticker, sortKey, eventType, result.event_date, {
           ...result,
           source_feed: feed.id,
