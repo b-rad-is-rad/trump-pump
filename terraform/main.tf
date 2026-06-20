@@ -371,6 +371,97 @@ resource "aws_lambda_permission" "news_scanner_eventbridge" {
   source_arn    = aws_cloudwatch_event_rule.news_scanner_schedule.arn
 }
 
+# --- Disclosure Scraper Lambda ---
+
+resource "aws_iam_role" "disclosure_scraper" {
+  name               = "trump-pump-disclosure-scraper-role"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+data "aws_iam_policy_document" "disclosure_scraper_permissions" {
+  # CloudWatch Logs
+  statement {
+    actions   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["arn:aws:logs:*:*:*"]
+  }
+
+  # SSM - read last-seen date
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.aws_region}:*:parameter/trump-pump/*"]
+  }
+
+  # SSM - write last-seen date
+  statement {
+    actions   = ["ssm:PutParameter"]
+    resources = ["arn:aws:ssm:${var.aws_region}:*:parameter/trump-pump/disclosure-scraper/*"]
+  }
+
+  # S3 - upload filing PDFs
+  statement {
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.filings.arn}/*"]
+  }
+
+  # Lambda - invoke filing processor
+  statement {
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.filing_processor.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "disclosure_scraper" {
+  name   = "trump-pump-disclosure-scraper-policy"
+  role   = aws_iam_role.disclosure_scraper.id
+  policy = data.aws_iam_policy_document.disclosure_scraper_permissions.json
+}
+
+resource "aws_lambda_function" "disclosure_scraper" {
+  function_name = "trump-pump-disclosure-scraper"
+  role          = aws_iam_role.disclosure_scraper.arn
+  handler       = "handler.handler"
+  runtime       = "nodejs22.x"
+  timeout       = 120
+  memory_size   = 256
+
+  filename         = "${path.module}/disclosure-scraper.zip"
+  source_code_hash = filebase64sha256("${path.module}/disclosure-scraper.zip")
+
+  environment {
+    variables = {
+      FILINGS_BUCKET            = aws_s3_bucket.filings.id
+      FILING_PROCESSOR_FUNCTION = aws_lambda_function.filing_processor.function_name
+      NODE_OPTIONS              = "--no-deprecation"
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_group" "disclosure_scraper" {
+  name              = "/aws/lambda/${aws_lambda_function.disclosure_scraper.function_name}"
+  retention_in_days = 7
+}
+
+# EventBridge - daily at 6AM Eastern (10:00 UTC / 11:00 UTC depending on DST)
+resource "aws_cloudwatch_event_rule" "disclosure_scraper_schedule" {
+  name                = "trump-pump-disclosure-scraper-schedule"
+  description         = "Check OGE for new Trump 278-T filings daily at 6AM ET"
+  schedule_expression = "cron(0 10 * * ? *)"
+}
+
+resource "aws_cloudwatch_event_target" "disclosure_scraper" {
+  rule      = aws_cloudwatch_event_rule.disclosure_scraper_schedule.name
+  target_id = "trump-pump-disclosure-scraper"
+  arn       = aws_lambda_function.disclosure_scraper.arn
+}
+
+resource "aws_lambda_permission" "disclosure_scraper_eventbridge" {
+  statement_id  = "AllowEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.disclosure_scraper.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.disclosure_scraper_schedule.arn
+}
+
 # --- SQS Queue for Signal Generation ---
 
 resource "aws_sqs_queue" "signal_gen_dlq" {
@@ -510,6 +601,10 @@ output "signal_queue_url" {
 
 output "signal_emitter_function_name" {
   value = aws_lambda_function.signal_emitter.function_name
+}
+
+output "disclosure_scraper_function_name" {
+  value = aws_lambda_function.disclosure_scraper.function_name
 }
 
 output "ses_verification_token" {
