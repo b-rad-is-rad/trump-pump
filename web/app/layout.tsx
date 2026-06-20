@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ClerkProvider, SignInButton, Show } from "@clerk/nextjs";
+import { Analytics } from "@vercel/analytics/next";
 import UserButtonWithNotifications from "./components/user-button-with-notifications";
 import "./globals.css";
 
@@ -89,6 +90,7 @@ export default function RootLayout({
             </div>
           </footer>
         </ClerkProvider>
+        <Analytics />
       </body>
     </html>
   );
