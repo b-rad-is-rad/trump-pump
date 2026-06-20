@@ -33,7 +33,7 @@ export default function PricingCard() {
           style={{ padding: "0 8px" }}
         >
           {[
-            "Real-time email and push notifications (SMS coming soon!)",
+            "Real-time email and push notifications when Trump pumps a stock (SMS coming soon!)",
             "Full signal feed with searchable history",
             "Filter by ticker, signal level, or event type",
             "Event timeline showing how signals converge",
