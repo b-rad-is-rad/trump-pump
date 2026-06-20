@@ -292,7 +292,7 @@ export default function Home() {
         className="mx-auto w-full px-6 py-8 md:py-12"
       >
         <Show when="signed-out">
-          <div className="flex flex-col items-center justify-center py-16 md:py-24 text-center">
+          <div className="flex flex-col items-center justify-center py-6 md:py-10 text-center">
             {/* Hero title */}
             <h1
               className="font-display gradient-text fade-up"
@@ -344,8 +344,8 @@ export default function Home() {
               You&apos;re not paying attention to everything Trump does or says.
               You&apos;re not refreshing his Truth Social posts at 2am.
               You&apos;re not reading and parsing his 113 page financial filings.
-              We are — and we&apos;ll alert you the moment his trades, endorsements, and policy moves
-              line up on a stock.
+              <strong>We are — and we&apos;ll alert you the moment his trades, endorsements, and policy moves
+              line up on a stock.</strong>
             </p>
 
             {/* Feature pills */}
@@ -358,6 +358,37 @@ export default function Home() {
               <span className="pill pill-purple">Visits</span>
               <span className="pill pill-amber">Catalysts</span>
               <span className="pill pill-dim">Convergence Alerts</span>
+            </div>
+
+            {/* Live stats */}
+            <div
+              className="flex justify-center gap-8 sm:gap-12 mt-10 fade-up"
+              style={{ animationDelay: "162ms" }}
+            >
+              {[
+                { value: "287", label: "Tickers Tracked" },
+                { value: "597", label: "Events Logged" },
+                { value: "24/7", label: "Monitoring" },
+              ].map((stat, i) => (
+                <div key={i} className="text-center">
+                  <div
+                    className="font-display"
+                    style={{
+                      fontSize: "28px",
+                      color: "var(--accent-orange)",
+                      lineHeight: 1.2,
+                    }}
+                  >
+                    {stat.value}
+                  </div>
+                  <div
+                    className="font-data text-xs uppercase tracking-wider mt-1"
+                    style={{ color: "var(--text-dim)", fontSize: "10px" }}
+                  >
+                    {stat.label}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {/* Why notifications matter */}
@@ -418,8 +449,8 @@ export default function Home() {
 
             {/* The Pattern */}
             <div
-              className="w-full mt-16 fade-up"
-              style={{ animationDelay: "200ms" }}
+              className="mt-16 fade-up"
+              style={{ animationDelay: "200ms", width: "80%", margin: "64px auto 0" }}
             >
               <h2
                 className="font-display text-xl mb-3"
@@ -516,8 +547,8 @@ export default function Home() {
 
             {/* Real-time notifications */}
             <div
-              className="w-full mt-16 fade-up"
-              style={{ animationDelay: "225ms" }}
+              className="mt-16 fade-up"
+              style={{ animationDelay: "225ms", width: "80%", margin: "64px auto 0" }}
             >
               <h2
                 className="font-display text-xl mb-3"
@@ -619,6 +650,96 @@ export default function Home() {
               </div>
             </div>
 
+            {/* How We're Different */}
+            <div
+              className="w-full mt-16 fade-up"
+              style={{ animationDelay: "237ms" }}
+            >
+              <h2
+                className="font-display text-xl mb-3"
+                style={{ color: "var(--text-primary)" }}
+              >
+                Not Another Newsletter
+              </h2>
+              <p
+                className="text-sm mb-6"
+                style={{
+                  color: "var(--text-secondary)",
+                  maxWidth: "480px",
+                  margin: "0 auto 24px",
+                  lineHeight: "1.7",
+                }}
+              >
+                Other tools show you one piece of the Trump puzzle.
+                Newsletters give you general information and events.
+                Trump Pump alerts and shows you the whole picture for each stock ticker:
+              </p>
+
+              {(() => {
+                const items = [
+                  {
+                    them: "Newsletters and Discord servers send you a recap hours or days later.",
+                    us: "We alert you in real time — within minutes of a Truth Social post, rally endorsement, White House announcement, or filing drop.",
+                  },
+                  {
+                    them: "Most tools track one data source. You're left to cross-reference yourself.",
+                    us: "We scan Truth Social, news feeds, and OGE financial disclosures simultaneously and build a unified event timeline per ticker.",
+                  },
+                  {
+                    them: "Other tools simply show you Trumps stock filings. That's it.",
+                    us: "We connect the dots across Trump's endorsements, stock trades, executive visits, and government catalysts to surface convergence — the moment multiple signals line up on the same ticker.",
+                  },
+                ];
+                const card = (item: (typeof items)[0], i: number) => (
+                  <div
+                    key={i}
+                    className="flex-1"
+                    style={{
+                      background: "var(--bg-surface)",
+                      borderRadius: "10px",
+                      padding: "16px",
+                      border: "1px solid var(--border-subtle)",
+                      minWidth: 0,
+                    }}
+                  >
+                    <p
+                      className="text-xs"
+                      style={{
+                        color: "var(--text-secondary)",
+                        lineHeight: "1.6",
+                        opacity: 0.7,
+                      }}
+                    >
+                      <span style={{ marginRight: "6px", opacity: 0.5 }}>&#x2717;</span>
+                      {item.them}
+                    </p>
+                    <p
+                      className="text-sm mt-2"
+                      style={{
+                        color: "var(--text-primary)",
+                        lineHeight: "1.6",
+                      }}
+                    >
+                      {item.us}
+                    </p>
+                  </div>
+                );
+                return (
+                  <div className="flex flex-col gap-3 text-left">
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      {card(items[0], 0)}
+                      {card(items[1], 1)}
+                    </div>
+                    <div className="flex justify-center">
+                      <div style={{ width: "100%", maxWidth: "calc(50% - 6px)" }}>
+                        {card(items[2], 2)}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
             {/* Real signal card — DELL */}
             <div
               className="w-full mt-16 fade-up"
@@ -641,9 +762,36 @@ export default function Home() {
               >
                 This is an actual signal card from the Trump Pump feed. Every company Trump
                 has traded stock in or endorsed gets one — with a full event
-                timeline showing exactly what he did and when. Each event in the timeline generated an
-                alert as it happened.
+                timeline showing exactly what he did and when. <strong>As each event happened, Trump Pump users were notified immediately.</strong>
               </p>
+
+              {/* Return callout */}
+              <div
+                className="flex items-center justify-center gap-4 mb-6"
+                style={{
+                  background: "rgba(46, 213, 115, 0.08)",
+                  border: "1px solid rgba(46, 213, 115, 0.2)",
+                  borderRadius: "10px",
+                  padding: "16px 24px",
+                }}
+              >
+                <span
+                  className="font-display"
+                  style={{ fontSize: "36px", color: "var(--green)", lineHeight: 1 }}
+                >
+                  +142%
+                </span>
+                <span
+                  className="text-sm text-left"
+                  style={{ color: "var(--text-secondary)", lineHeight: "1.5" }}
+                >
+                  DELL return from first Trump event<br />
+                  <span style={{ color: "var(--text-primary)", fontSize: "12px", opacity: 0.7 }}>
+                    $119.06 → $305.32 over 4 months
+                  </span>
+                </span>
+              </div>
+
               <DellSignalCard />
             </div>
 
@@ -662,8 +810,8 @@ export default function Home() {
 
             {/* Pricing */}
             <div
-              className="w-full mt-12 fade-up"
-              style={{ animationDelay: "300ms" }}
+              className="mt-12 fade-up"
+              style={{ animationDelay: "300ms", width: "80%", margin: "48px auto 0" }}
             >
               <h2
                 className="font-display text-xl mb-2"
