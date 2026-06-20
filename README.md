@@ -13,17 +13,21 @@ This is a monorepo containing multiple Lambda functions deployed via Terraform t
 | Lambda | Description | Trigger |
 |--------|-------------|---------|
 | 📡 [**Scanner**](lambdas/scanner/) | Monitors Truth Social posts for stock sentiment in real-time | ⏰ EventBridge (every 60s) |
-| 📄 [**Filing Processor**](lambdas/filing-processor/) | Extracts $500K+ trades from OGE 278-T financial disclosure PDFs | 🔧 Manual invocation |
+| 📰 [**News Scanner**](lambdas/news-scanner/) | Monitors political/business RSS feeds for Trump stock endorsements | ⏰ EventBridge (every 5 min) |
+| 📄 [**Filing Processor**](lambdas/filing-processor/) | Extracts $100K+ trades from OGE 278-T financial disclosure PDFs | 🔧 Manual invocation |
+| 📊 [**Signal Emitter**](lambdas/signal-emitter/) | Evaluates events per ticker, computes signal levels (L1-L4), sends Pushover + email alerts | 📬 SQS queue |
 
 ### 🧱 Infrastructure
 
 | Resource | Purpose |
 |----------|---------|
 | 🪣 **S3 Bucket** | Stores 278-T filing PDFs |
-| 🗄️ **DynamoDB Table** | Stores extracted trade records |
-| 🔐 **SSM Parameters** | Secrets (API keys, Pushover tokens) |
+| 🗄️ **DynamoDB Table** (`trump-pump-events`) | Stores all events (endorsements, stock trades, visits, catalysts) |
+| 🐘 **Neon Postgres** | Stores computed signals for the web frontend |
+| 📬 **SQS Queue** | Triggers signal-emitter when new events are written |
+| 🔐 **SSM Parameters** | Secrets (API keys, Pushover tokens, Clerk, Resend, Neon) |
 | 📊 **CloudWatch Logs** | Lambda execution logs |
-| ⏰ **EventBridge Rule** | Triggers scanner every 60 seconds |
+| ⏰ **EventBridge Rules** | Triggers scanner (60s) and news-scanner (5 min) |
 
 ## ⚙️ Prerequisites
 
@@ -84,6 +88,21 @@ aws ssm put-parameter \
   --name "/trump-pump/pushover-api-token" \
   --value "YOUR_API_TOKEN" \
   --type SecureString
+
+aws ssm put-parameter \
+  --name "/trump-pump/resend-api-key" \
+  --value "YOUR_RESEND_API_KEY" \
+  --type SecureString
+
+aws ssm put-parameter \
+  --name "/trump-pump/clerk-secret-key" \
+  --value "YOUR_CLERK_SECRET_KEY" \
+  --type SecureString
+
+aws ssm put-parameter \
+  --name "/trump-pump/neon-database-url" \
+  --value "YOUR_NEON_DATABASE_URL" \
+  --type SecureString
 ```
 
 ### 3. 🚀 Build and Deploy
@@ -126,8 +145,10 @@ aws ssm delete-parameter --name "/trump-pump/pushover-api-token"
 This runs at near-zero cost: 🤑
 
 - **Lambda** — free tier covers scanner easily 🆓
-- **Claude Haiku** (scanner) — ~$0.30/day 🪙
+- **Claude Haiku** (scanner + news scanner) — ~$0.30/day 🪙
 - **Claude Opus** (filing processor) — ~$0.10-0.50 per filing 💰
+- **Resend** (email alerts) — free tier 📧
+- **Neon Postgres** (signals DB) — free tier 🐘
 - **DynamoDB** — PAY_PER_REQUEST, pennies 🪙
 - **S3** — negligible 📦
 - **Pushover** — $5 one-time 📱

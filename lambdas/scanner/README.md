@@ -13,7 +13,9 @@ Every 60 seconds, a Lambda function:
 3. 🤖 Sends each new post to Claude AI for stock sentiment analysis
 4. 💵 Fetches the current stock price from Yahoo Finance
 5. 📱 If positive stock sentiment is detected, sends a Pushover notification with the ticker, price, key quote, and rating
-6. 💓 Sends a daily heartbeat notification to the owner to confirm the scanner is healthy
+6. ✍️ Writes endorsement/visit/catalyst events to the `trump-pump-events` DynamoDB table
+7. 📬 Sends SQS messages to trigger signal generation per ticker
+8. 💓 Sends a daily heartbeat notification to the owner to confirm the scanner is healthy
 
 ### 🎯 Rating Scale
 
