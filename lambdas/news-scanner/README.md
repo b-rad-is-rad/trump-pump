@@ -14,6 +14,7 @@ Every 5 minutes, a Lambda function:
 4. 🤖 Sends remaining article titles + descriptions to Claude Haiku for endorsement analysis
 5. 🗃️ Deduplicates by ticker + date — if we already recorded an endorsement for `$DELL` today, skip it
 6. ✍️ Writes new events to the `trump-pump-events` DynamoDB table
+7. 📬 Sends SQS messages to trigger signal generation per ticker
 
 ### 📡 RSS Feeds
 
@@ -70,10 +71,6 @@ aws events disable-rule --name trump-pump-news-scanner-schedule
 ```bash
 aws events enable-rule --name trump-pump-news-scanner-schedule
 ```
-
-## 🔮 What's Next
-
-This Lambda only writes events — no alerts yet. The events table is designed to feed into a **signals system** that combines multiple event types (endorsements, stock purchases, calendar events) to generate high-confidence trading signals. 🚀
 
 ## 💸 Cost
 
