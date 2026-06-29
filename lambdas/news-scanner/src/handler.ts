@@ -136,7 +136,9 @@ async function analyzeArticle(article: Article): Promise<HaikuResult> {
         content: `Analyze this news article for stock-relevant signals related to Trump.
 
 Event types (return ALL that apply):
-- "endorsement" — Trump endorsing or expressing strong positive sentiment toward a specific publicly traded company
+- "endorsement" — Trump PERSONALLY and DIRECTLY communicating positive sentiment toward a specific publicly traded company. This must be something Trump himself said or wrote — e.g. a Truth Social post, a statement at a rally or press conference, or a direct quote praising or promoting the company. Do NOT classify the following as an endorsement:
+    • Articles merely REPORTING that Trump bought, sold, owns, or disclosed a position in a company's stock. Trump's own trading activity is captured separately and owning/buying shares is NOT an endorsement.
+    • Third-party reporting, analysis, or commentary about Trump and a company where Trump did not himself make a direct positive statement.
 - "visit" — Trump visiting a company, meeting with its CEO/leadership, or touring its facilities
 - "macro_bullish" — Trump taking a major policy action or involved in a geopolitical event that could materially affect the US stock market (e.g., peace deals, de-escalation, tariff changes, trade deals, interest rate changes, deregulation). Use ticker "SPY" for these.
 
