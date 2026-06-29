@@ -127,12 +127,6 @@ function DellSignalCard() {
             L{signal.level}
           </span>
           <span
-            className="pill pill-dim"
-            style={{ padding: "3px 12px", fontSize: "11px" }}
-          >
-            {TRIGGER_LABELS[signal.trigger] ?? signal.trigger}
-          </span>
-          <span
             className="font-data"
             style={{ fontSize: "10px", color: "var(--text-dim)" }}
           >
