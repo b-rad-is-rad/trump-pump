@@ -338,6 +338,11 @@ async function upsertSignal(
   const sourceEventKeysJson = JSON.stringify(signal.sourceEventKeys);
   const sourceEventsJson = JSON.stringify(signal.sourceEvents);
 
+  // Capture the previous level before the upsert overwrites it, so we can
+  // detect upgrades. null means the ticker has no existing signal row.
+  const prevRows = await sql`SELECT level FROM signals WHERE ticker = ${ticker}`;
+  const prevLevel: number | null = prevRows[0]?.level ?? null;
+
   // True upsert: INSERT on new ticker, UPDATE on conflict
   const result = await sql`
     INSERT INTO signals (ticker, trigger, last_event_date, title, details, level, source_event_keys, source_events, company_name, has_stock, has_endorsement, updated_at)
@@ -372,17 +377,10 @@ async function upsertSignal(
 
   const isNew = result[0]?.is_insert === true;
 
-  // Check if level was upgraded (we need to query previous level for this)
-  // Since ON CONFLICT UPDATE overwrites, we check if this was an update and the level changed
-  if (!isNew) {
-    // It was an update — check if level went up
-    const prev = await sql`SELECT level FROM signals WHERE ticker = ${ticker}`;
-    // After upsert, the row already has the new level. We can't easily tell if it upgraded
-    // without storing the old level. For backfill purposes, we'll just treat updates as non-upgrades.
-    return { isNew: false, upgraded: false };
-  }
+  // An update counts as an upgrade when the level increased over the previous row.
+  const upgraded = !isNew && prevLevel != null && signal.level > prevLevel;
 
-  return { isNew: true, upgraded: false };
+  return { isNew, upgraded };
 }
 
 // --- Pushover ---
@@ -653,7 +651,7 @@ async function evaluateSignal(ticker: string, databaseUrl: string, testMode: boo
 
   const { isNew, upgraded } = await upsertSignal(databaseUrl, ticker, signal);
 
-  console.log(`${ticker}: ${isNew ? "new" : "updated"} signal L${signal.level} (${events.length} events)`);
+  console.log(`${ticker}: ${isNew ? "new" : upgraded ? "upgraded" : "updated"} signal L${signal.level} (${events.length} events)`);
 
   // Only notify for new or upgraded signals
   if (isNew || upgraded) {
