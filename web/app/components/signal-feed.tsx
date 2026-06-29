@@ -637,14 +637,6 @@ export default function SignalFeed() {
                       L{signal.level}
                     </span>
 
-                    {/* Trigger type */}
-                    <span
-                      className="pill pill-dim"
-                      style={{ padding: "3px 12px", fontSize: "11px" }}
-                    >
-                      {TRIGGER_LABELS[signal.trigger] ?? signal.trigger.replace(/_/g, " ")}
-                    </span>
-
                     {/* Event count badge */}
                     {hasEvents && (
                       <span
