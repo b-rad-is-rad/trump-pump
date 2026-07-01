@@ -1,25 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
 import { getDb } from "@/lib/db";
 import { signals, type NewSignal } from "@/lib/schema";
 import { validateApiKey } from "@/lib/api-auth";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { asc, desc, eq, sql, and } from "drizzle-orm";
 
-// GET /api/signals — user-facing, requires Clerk auth
+const MAX_SEARCH_LENGTH = 100;
+
+// GET /api/signals — public feed. Rate limited and CDN-cached.
 export async function GET(request: NextRequest) {
-  const { userId, has } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (!has({ plan: "subscriber" })) {
-    return NextResponse.json({ error: "Active subscription required" }, { status: 403 });
-  }
+  const limited = enforceRateLimit(request, "signals", { limit: 60, windowMs: 60_000 });
+  if (limited) return limited;
 
   const searchParams = request.nextUrl.searchParams;
   const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
   const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "50", 10)));
   const ticker = searchParams.get("ticker");
-  const search = searchParams.get("q");
+  const rawSearch = searchParams.get("q");
+  const search = rawSearch ? rawSearch.slice(0, MAX_SEARCH_LENGTH) : null;
   const level = searchParams.get("level");
   const hasStock = searchParams.get("has_stock");
   const hasEndorsement = searchParams.get("has_endorsement");
@@ -52,13 +50,29 @@ export async function GET(request: NextRequest) {
   if (search) {
     // Use ILIKE for fuzzy substring matching alongside tsvector for stemming/ranking
     const likePattern = `%${search}%`;
-    conditions.push(
-      sql`(
-        to_tsvector('english', ${signals.title} || ' ' || ${signals.details}) @@ to_tsquery('english', ${search.trim().split(/\s+/).map(w => w.replace(/[^a-zA-Z0-9]/g, "") + ":*").join(" & ")})
-        OR ${signals.title} ILIKE ${likePattern}
-        OR ${signals.details} ILIKE ${likePattern}
-      )`
-    );
+    // Strip non-alphanumerics per token and drop empties so a query of pure
+    // punctuation can't produce an invalid to_tsquery (which 500s).
+    const terms = search
+      .trim()
+      .split(/\s+/)
+      .map((w) => w.replace(/[^a-zA-Z0-9]/g, ""))
+      .filter(Boolean)
+      .map((w) => `${w}:*`);
+
+    if (terms.length > 0) {
+      conditions.push(
+        sql`(
+          to_tsvector('english', ${signals.title} || ' ' || ${signals.details}) @@ to_tsquery('english', ${terms.join(" & ")})
+          OR ${signals.title} ILIKE ${likePattern}
+          OR ${signals.details} ILIKE ${likePattern}
+        )`
+      );
+    } else {
+      // No valid full-text terms — fall back to substring matching only.
+      conditions.push(
+        sql`(${signals.title} ILIKE ${likePattern} OR ${signals.details} ILIKE ${likePattern})`
+      );
+    }
   }
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
@@ -92,15 +106,24 @@ export async function GET(request: NextRequest) {
 
   const total = Number(countResult[0].count);
 
-  return NextResponse.json({
-    data: rows,
-    pagination: {
-      page,
-      limit,
-      total,
-      totalPages: Math.ceil(total / limit),
+  return NextResponse.json(
+    {
+      data: rows,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
     },
-  });
+    {
+      // Public data that only changes on the ingest Lambda cadence — let the
+      // CDN absorb bursts (incl. bots) instead of hitting Neon per request.
+      headers: {
+        "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
+      },
+    }
+  );
 }
 
 // POST /api/signals — Lambda-facing, requires API key

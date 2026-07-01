@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 interface PriceResult {
   price: number;
@@ -62,15 +62,11 @@ async function fetchPrices(tickers: string[]): Promise<Record<string, PriceResul
   return results;
 }
 
-// GET /api/prices?tickers=DELL,INTC,TMO
+// GET /api/prices?tickers=DELL,INTC,TMO — public feed. Rate limited and
+// CDN-cached so public traffic doesn't hammer the (unofficial) Yahoo endpoint.
 export async function GET(request: NextRequest) {
-  const { userId, has } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (!has({ plan: "subscriber" })) {
-    return NextResponse.json({ error: "Active subscription required" }, { status: 403 });
-  }
+  const limited = enforceRateLimit(request, "prices", { limit: 60, windowMs: 60_000 });
+  if (limited) return limited;
 
   const tickersParam = request.nextUrl.searchParams.get("tickers");
   if (!tickersParam) {
@@ -85,5 +81,9 @@ export async function GET(request: NextRequest) {
 
   const prices = await fetchPrices(tickers);
 
-  return NextResponse.json(prices);
+  return NextResponse.json(prices, {
+    headers: {
+      "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
+    },
+  });
 }

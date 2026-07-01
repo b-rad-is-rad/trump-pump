@@ -1,18 +1,20 @@
 import { Suspense } from "react";
-import { auth } from "@clerk/nextjs/server";
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import SignalFeed from "../components/signal-feed";
 import NotificationBanner from "../components/notification-banner";
 
-export default async function FeedPage() {
-  const { userId, has } = await auth();
-  if (!userId) {
-    redirect("/");
-  }
-  if (!has({ plan: "subscriber" })) {
-    redirect("/pricing");
-  }
+export const metadata: Metadata = {
+  title: "Pump Watch — Trump's Market-Moving Signals",
+  description:
+    "The live feed of Trump's stock endorsements, financial disclosures, and policy catalysts — scored and ranked by signal strength.",
+  openGraph: {
+    title: "Pump Watch — Trump's Market-Moving Signals",
+    description:
+      "The live feed of Trump's stock endorsements, financial disclosures, and policy catalysts — scored and ranked by signal strength.",
+  },
+};
 
+export default async function FeedPage() {
   return (
     <div className="flex flex-col flex-1">
       <div
