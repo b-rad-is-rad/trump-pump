@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, text, integer, timestamp, index, jsonb, boolean, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, varchar, text, integer, bigint, timestamp, index, jsonb, boolean, uniqueIndex } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const signals = pgTable(
@@ -16,6 +16,9 @@ export const signals = pgTable(
     companyName: varchar("company_name", { length: 200 }),
     hasStock: boolean("has_stock").notNull().default(false),
     hasEndorsement: boolean("has_endorsement").notNull().default(false),
+    // Trump's net position in whole dollars (purchases − sales). Positive = net
+    // buyer, negative = net seller, null/0 = no disclosed trades.
+    netPosition: bigint("net_position", { mode: "number" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -23,6 +26,7 @@ export const signals = pgTable(
     uniqueIndex("idx_signals_ticker_unique").on(table.ticker),
     index("idx_signals_last_event_date").on(table.lastEventDate),
     index("idx_signals_level").on(table.level),
+    index("idx_signals_net_position").on(table.netPosition),
     index("idx_signals_fts").using(
       "gin",
       sql`to_tsvector('english', ${table.title} || ' ' || ${table.details})`

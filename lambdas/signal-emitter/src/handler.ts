@@ -1,13 +1,17 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { Resend } from "resend";
 import { getSSMParam } from "../../shared/ssm";
 import { neon } from "@neondatabase/serverless";
+import {
+  resolveEmailRecipients,
+  sendBulkEmail,
+  escapeHtml,
+} from "../../shared/email";
+import { calculateNetPosition } from "../../shared/signals";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 const SSM_PREFIX = "/trump-pump";
-const FROM_EMAIL = "alerts@trump-pump.lol";
 const SITE_URL = "https://trump-pump.lol";
 const EVENTS_TABLE = process.env.EVENTS_TABLE || "trump-pump-events";
 
@@ -20,6 +24,10 @@ interface SQSEvent {
 interface SignalGenMessage {
   ticker: string;
   test?: boolean;
+  // Set by the filing-processor, which sends its own consolidated disclosure
+  // email. When true, upsert the signal but skip the per-ticker email so a
+  // multi-stock filing doesn't produce one email per stock.
+  suppressEmail?: boolean;
 }
 
 interface EventRecord {
@@ -51,6 +59,7 @@ interface SignalResult {
   companyName: string | null;
   hasStock: boolean;
   hasEndorsement: boolean;
+  netPosition: number;
 }
 
 // --- Event Fetching ---
@@ -71,23 +80,6 @@ async function getAllEvents(ticker: string): Promise<EventRecord[]> {
 }
 
 // --- Signal Level Algorithm ---
-
-function calculateNetPosition(events: EventRecord[]): number {
-  let net = 0;
-  for (const e of events) {
-    const details = e.event_details;
-    const min = Number(details.amount_range_min ?? 0);
-    const max = Number(details.amount_range_max ?? 0);
-    const avg = (min + max) / 2;
-
-    if (e.event_type === "stock_purchase") {
-      net += avg;
-    } else if (e.event_type === "stock_sell") {
-      net -= avg;
-    }
-  }
-  return net;
-}
 
 function determineSignalLevel(events: EventRecord[]): SignalResult | null {
   if (events.length === 0) return null;
@@ -239,6 +231,7 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     companyName,
     hasStock: hasTrades,
     hasEndorsement,
+    netPosition,
   };
 }
 
@@ -345,7 +338,7 @@ async function upsertSignal(
 
   // True upsert: INSERT on new ticker, UPDATE on conflict
   const result = await sql`
-    INSERT INTO signals (ticker, trigger, last_event_date, title, details, level, source_event_keys, source_events, company_name, has_stock, has_endorsement, updated_at)
+    INSERT INTO signals (ticker, trigger, last_event_date, title, details, level, source_event_keys, source_events, company_name, has_stock, has_endorsement, net_position, updated_at)
     VALUES (
       ${ticker},
       ${signal.trigger},
@@ -358,6 +351,7 @@ async function upsertSignal(
       ${signal.companyName},
       ${signal.hasStock},
       ${signal.hasEndorsement},
+      ${signal.netPosition},
       NOW()
     )
     ON CONFLICT (ticker) DO UPDATE SET
@@ -371,6 +365,7 @@ async function upsertSignal(
       company_name = EXCLUDED.company_name,
       has_stock = EXCLUDED.has_stock,
       has_endorsement = EXCLUDED.has_endorsement,
+      net_position = EXCLUDED.net_position,
       updated_at = NOW()
     RETURNING id, (xmax = 0) AS is_insert
   `;
@@ -423,77 +418,6 @@ async function sendPushoverAlert(
 }
 
 // --- Email Notifications ---
-
-interface ClerkUser {
-  id: string;
-  email_addresses: Array<{
-    email_address: string;
-    id: string;
-  }>;
-  primary_email_address_id: string;
-  unsafe_metadata?: Record<string, unknown>;
-}
-
-async function getSubscriberEmails(clerkSecretKey: string): Promise<string[]> {
-  const headers = { Authorization: `Bearer ${clerkSecretKey}` };
-  const emails: string[] = [];
-  let offset = 0;
-  const limit = 100;
-
-  while (true) {
-    const res = await fetch(
-      `https://api.clerk.com/v1/users?limit=${limit}&offset=${offset}`,
-      { headers }
-    );
-
-    if (!res.ok) {
-      console.error(`Clerk API error: ${res.status} ${await res.text()}`);
-      break;
-    }
-
-    const users: ClerkUser[] = await res.json();
-    if (users.length === 0) break;
-
-    // Check subscriptions in parallel (batches of 10 to avoid rate limits)
-    const CONCURRENCY = 10;
-    for (let i = 0; i < users.length; i += CONCURRENCY) {
-      const batch = users.slice(i, i + CONCURRENCY);
-      const results = await Promise.all(
-        batch.map(async (user) => {
-          try {
-            const subRes = await fetch(
-              `https://api.clerk.com/v1/users/${user.id}/billing/subscription`,
-              { headers }
-            );
-            if (!subRes.ok) return null;
-            const sub = await subRes.json();
-            const isActive = sub.status === "active" &&
-              sub.subscription_items?.some(
-                (item: any) => item.plan?.slug === "subscriber" && item.status === "active"
-              );
-            if (!isActive) return null;
-            // Respect email notification preference (default: opted in)
-            if (user.unsafe_metadata?.emailNotifications === false) return null;
-            const primary = user.email_addresses.find(
-              (e) => e.id === user.primary_email_address_id
-            );
-            return primary?.email_address ?? null;
-          } catch {
-            return null;
-          }
-        })
-      );
-      for (const email of results) {
-        if (email) emails.push(email);
-      }
-    }
-
-    if (users.length < limit) break;
-    offset += limit;
-  }
-
-  return emails;
-}
 
 function buildSignalEmailHtml(ticker: string, signal: SignalResult): string {
   const levelColors: Record<number, string> = {
@@ -567,14 +491,6 @@ function buildSignalEmailHtml(ticker: string, signal: SignalResult): string {
 </html>`;
 }
 
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
 async function sendEmailNotifications(
   ticker: string,
   signal: SignalResult,
@@ -586,54 +502,28 @@ async function sendEmailNotifications(
     return;
   }
 
-  let subscribers: string[];
-  if (testMode) {
-    subscribers = [FROM_EMAIL];
-    console.log("Test mode: sending email only to owner");
-  } else {
-    const clerkSecretKey = await getSSMParam(`${SSM_PREFIX}/clerk-secret-key`, true);
-    if (!clerkSecretKey) {
-      console.log("Clerk secret key not found in SSM, skipping email notifications");
-      return;
-    }
-    subscribers = await getSubscriberEmails(clerkSecretKey);
-    if (subscribers.length === 0) {
-      console.log("No subscribers found, skipping email notifications");
-      return;
-    }
-  }
+  const recipients = await resolveEmailRecipients(testMode);
+  if (recipients.length === 0) return;
 
-  console.log(`Sending email to ${subscribers.length} subscriber(s)`);
+  console.log(`Sending email to ${recipients.length} subscriber(s)`);
 
-  const resend = new Resend(resendApiKey);
-  const subject = signal.title;
-  const htmlBody = buildSignalEmailHtml(ticker, signal);
-  const textBody = `${signal.title}\n\n${signal.details}\n\nView the signal feed: ${SITE_URL}/feed`;
-
-  // Send emails in batches of 50
-  const BATCH_SIZE = 50;
-  for (let i = 0; i < subscribers.length; i += BATCH_SIZE) {
-    const batch = subscribers.slice(i, i + BATCH_SIZE);
-
-    try {
-      await resend.emails.send({
-        from: `Trump Pump <${FROM_EMAIL}>`,
-        to: FROM_EMAIL,
-        bcc: batch,
-        subject,
-        html: htmlBody,
-        text: textBody,
-      });
-      console.log(`Email batch sent (${batch.length} recipients)`);
-    } catch (err) {
-      console.error(`Resend send failed for batch starting at ${i}:`, err);
-    }
-  }
+  await sendBulkEmail({
+    resendApiKey,
+    recipients,
+    subject: signal.title,
+    html: buildSignalEmailHtml(ticker, signal),
+    text: `${signal.title}\n\n${signal.details}\n\nView the signal feed: ${SITE_URL}/feed`,
+  });
 }
 
 // --- Main ---
 
-async function evaluateSignal(ticker: string, databaseUrl: string, testMode: boolean = false): Promise<void> {
+async function evaluateSignal(
+  ticker: string,
+  databaseUrl: string,
+  testMode: boolean = false,
+  suppressEmail: boolean = false
+): Promise<void> {
   const events = await getAllEvents(ticker);
   console.log(`${ticker}: ${events.length} events found`);
 
@@ -658,7 +548,11 @@ async function evaluateSignal(ticker: string, databaseUrl: string, testMode: boo
     if (signal.level >= 2) {
       await sendPushoverAlert(ticker, signal, testMode);
     }
-    await sendEmailNotifications(ticker, signal, testMode);
+    // Filing-triggered signals are covered by the consolidated disclosure
+    // email sent by the filing-processor, so skip the per-ticker email here.
+    if (!suppressEmail) {
+      await sendEmailNotifications(ticker, signal, testMode);
+    }
   }
 }
 
@@ -670,21 +564,26 @@ export async function handler(event: SQSEvent): Promise<void> {
     throw new Error("DATABASE_URL not found in SSM");
   }
 
-  const tickersToEvaluate = new Set<string>();
+  // Track suppressEmail per ticker; suppress if any message for the ticker
+  // requested it (a filing may batch the same ticker across messages).
+  const tickersToEvaluate = new Map<string, { suppressEmail: boolean }>();
   let testMode = false;
 
   for (const record of event.Records) {
     const message: SignalGenMessage = JSON.parse(record.body);
     if (message.test) testMode = true;
-    tickersToEvaluate.add(message.ticker);
+    const existing = tickersToEvaluate.get(message.ticker);
+    tickersToEvaluate.set(message.ticker, {
+      suppressEmail: (existing?.suppressEmail ?? false) || !!message.suppressEmail,
+    });
   }
 
   if (testMode) console.log("*** TEST MODE — notifications only sent to owner ***");
 
   if (tickersToEvaluate.size > 0) {
-    console.log(`Evaluating tickers: ${[...tickersToEvaluate].join(", ")}`);
-    for (const ticker of tickersToEvaluate) {
-      await evaluateSignal(ticker, databaseUrl, testMode);
+    console.log(`Evaluating tickers: ${[...tickersToEvaluate.keys()].join(", ")}`);
+    for (const [ticker, opts] of tickersToEvaluate) {
+      await evaluateSignal(ticker, databaseUrl, testMode, opts.suppressEmail);
     }
   }
 }

@@ -17,7 +17,8 @@
     "package": "npm run package:scanner && npm run package:filing-processor && npm run package:news-scanner && npm run package:signal-emitter && npm run package:disclosure-scraper",
     "test:local": "esbuild lambdas/scanner/src/local-test.ts --bundle --platform=node --target=node22 --outfile=dist/scanner/local-test.js --external:@aws-sdk/* && node dist/scanner/local-test.js",
     "test:dell": "esbuild lambdas/scanner/src/test-dell.ts --bundle --platform=node --target=node22 --outfile=dist/scanner/test-dell.js --external:@aws-sdk/* && node dist/scanner/test-dell.js",
-    "test:no-stock": "esbuild lambdas/scanner/src/test-no-stock.ts --bundle --platform=node --target=node22 --outfile=dist/scanner/test-no-stock.js --external:@aws-sdk/* && node dist/scanner/test-no-stock.js"
+    "test:no-stock": "esbuild lambdas/scanner/src/test-no-stock.ts --bundle --platform=node --target=node22 --outfile=dist/scanner/test-no-stock.js --external:@aws-sdk/* && node dist/scanner/test-no-stock.js",
+    "backfill:net-position": "esbuild scripts/backfill-net-position.ts --bundle --platform=node --target=node22 --outfile=dist/scripts/backfill-net-position.js --external:@aws-sdk/* && node dist/scripts/backfill-net-position.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
