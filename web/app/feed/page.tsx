@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import SignalFeed from "../components/signal-feed";
 import NotificationBanner from "../components/notification-banner";
+import FeedIntro from "../components/feed-intro";
 
 export const metadata: Metadata = {
   title: "Pump Watch — Trump's Market-Moving Signals",
@@ -36,6 +37,7 @@ export default async function FeedPage() {
         </div>
 
         <NotificationBanner />
+        <FeedIntro />
         <Suspense fallback={null}>
           <SignalFeed />
         </Suspense>
