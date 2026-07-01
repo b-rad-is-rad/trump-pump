@@ -6,9 +6,14 @@ import UserButtonWithNotifications from "./components/user-button-with-notificat
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Trump Pump — Trump Moves the Market. Get Notified in Real Time.",
+  title: "Trump Pump — Donald Trump Stock Trade Tracker",
   description:
-    "Track Trump's stock moves in real time. Endorsements, financial disclosures, and policy signals scored and ranked.",
+    "The Donald Trump stock trade tracker. Follow Trump's stock trades, endorsements, financial disclosures, and policy signals in real time — scored, ranked, and alerted the moment they happen.",
+  openGraph: {
+    title: "Trump Pump — Donald Trump Stock Trade Tracker",
+    description:
+      "The Donald Trump stock trade tracker. Follow Trump's stock trades, endorsements, financial disclosures, and policy signals in real time — scored, ranked, and alerted the moment they happen.",
+  },
 };
 
 export default function RootLayout({
@@ -19,6 +24,18 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full scroll-smooth dark">
       <body className="min-h-full flex flex-col">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "WebSite",
+              name: "Trump Pump",
+              alternateName: "Donald Trump Stock Trade Tracker",
+              url: "https://trump-pump.lol",
+            }),
+          }}
+        />
         <ClerkProvider>
           {/* Top gradient line */}
           <div

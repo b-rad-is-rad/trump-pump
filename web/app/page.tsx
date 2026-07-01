@@ -300,13 +300,26 @@ export default function Home() {
               PUMP
             </h1>
 
+            {/* SEO eyebrow */}
+            <p
+              className="fade-up text-xs uppercase tracking-wider font-medium"
+              style={{
+                color: "var(--text-dim)",
+                letterSpacing: "3px",
+                marginTop: "28px",
+                animationDelay: "40ms",
+              }}
+            >
+              The Donald Trump Stock Trade Tracker
+            </p>
+
             {/* Tagline */}
             <p
               className="fade-up font-display"
               style={{
                 color: "var(--text-primary)",
                 fontSize: "clamp(16px, 3vw, 20px)",
-                margin: "32px 0 16px",
+                margin: "16px 0 16px",
                 animationDelay: "50ms",
               }}
             >
