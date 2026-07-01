@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import { auth } from "@clerk/nextjs/server";
 import SignalFeed from "../components/signal-feed";
 import NotificationBanner from "../components/notification-banner";
-import FeedIntro from "../components/feed-intro";
 import FeedCta from "../components/feed-cta";
 
 export const metadata: Metadata = {
@@ -30,7 +29,6 @@ export default async function FeedPage() {
       >
         <NotificationBanner />
         {!isSubscriber && <FeedCta />}
-        <FeedIntro />
         <Suspense fallback={null}>
           <SignalFeed />
         </Suspense>

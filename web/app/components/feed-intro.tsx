@@ -16,21 +16,12 @@ const EVENT_TYPES = [
 
 export default function FeedIntro() {
   return (
-    <details
-      className="fade-up"
-      style={{
-        marginBottom: "24px",
-        background: "var(--bg-surface)",
-        border: "1px solid var(--border)",
-        borderRadius: "10px",
-      }}
-    >
+    <details className="fade-up" style={{ margin: "16px 0 24px" }}>
       <summary
         className="text-sm"
         style={{
           cursor: "pointer",
           listStyle: "none",
-          padding: "14px 18px",
           color: "var(--text-primary)",
           fontWeight: 700,
           userSelect: "none",
@@ -39,7 +30,7 @@ export default function FeedIntro() {
         How to use this feed
       </summary>
 
-      <div style={{ padding: "0 18px 18px", borderTop: "1px solid var(--border-subtle)" }}>
+      <div style={{ paddingTop: "14px" }}>
         <p
           className="text-sm"
           style={{ color: "var(--text-secondary)", lineHeight: 1.7, margin: "14px 0 18px" }}
