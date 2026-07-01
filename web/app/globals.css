@@ -417,6 +417,31 @@ select.input-field {
   background: rgba(255, 255, 255, 0.1);
 }
 
+/* L4 variant — transparent bg, gradient border matching L4 cards */
+.btn-gradient.btn-l4 {
+  background: transparent;
+}
+
+.btn-gradient.btn-l4:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.btn-gradient.btn-l4::before,
+.btn-gradient.btn-l4:hover::before {
+  border-radius: 8px;
+  padding: 2px;
+  background: linear-gradient(135deg, #FF6B2C, #FFD700, #2ED573);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
 /* ========================================
    Nav links
    ======================================== */
