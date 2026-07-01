@@ -309,7 +309,10 @@ export async function handler(): Promise<void> {
     }
 
     if (sentiment.isSignal && sentiment.ticker && sentiment.eventTypes.length > 0) {
-      const eventDate = new Date(post.pubDate).toISOString().split("T")[0];
+      // event_date stays date-only (drives the daily-dedup sort_key); posted_at
+      // keeps the full post timestamp so same-day events sort by actual time.
+      const postedAt = new Date(post.pubDate).toISOString();
+      const eventDate = postedAt.split("T")[0];
       const priceAtEvent = await fetchPrice(sentiment.ticker);
       const eventTypePriority = ["endorsement", "visit", "macro_bullish"];
       const eventType = eventTypePriority.find((t) => sentiment.eventTypes.includes(t)) ?? sentiment.eventTypes[0];
@@ -322,6 +325,7 @@ export async function handler(): Promise<void> {
         post_url: post.url,
         company_name: sentiment.companyName ?? null,
         price_at_event: priceAtEvent,
+        posted_at: postedAt,
       });
 
       if (created) {
