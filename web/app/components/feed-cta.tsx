@@ -22,8 +22,8 @@ export default function FeedCta() {
         </div>
         <a
           href="/pricing"
-          className="btn-gradient"
-          style={{ padding: "10px 22px", textDecoration: "none", color: "white", whiteSpace: "nowrap" }}
+          className="btn-gradient btn-l4"
+          style={{ padding: "10px 22px", textDecoration: "none", whiteSpace: "nowrap" }}
         >
           Subscribe
         </a>
