@@ -357,6 +357,27 @@ export default function Home() {
               <span className="pill pill-dim">Convergence Alerts</span>
             </div>
 
+            {/* Primary CTAs */}
+            <div
+              className="flex flex-wrap justify-center gap-3 mt-10 fade-up"
+              style={{ animationDelay: "158ms" }}
+            >
+              <a
+                href="/feed"
+                className="btn-gradient"
+                style={{ padding: "12px 28px", textDecoration: "none", color: "white" }}
+              >
+                Browse the Live Feed
+              </a>
+              <a
+                href="/pricing"
+                className="btn-ghost"
+                style={{ padding: "12px 28px", textDecoration: "none" }}
+              >
+                Get Real-Time Alerts
+              </a>
+            </div>
+
             {/* Live stats */}
             <div
               className="flex justify-center gap-8 sm:gap-12 mt-10 fade-up"
@@ -826,7 +847,9 @@ export default function Home() {
                   margin: "0 auto 24px",
                 }}
               >
-                Sign up to access the full signal feed with real-time alerts.
+                The feed is free to browse. Subscribe to get real-time push and
+                email alerts the moment Trump moves a stock — so you don&apos;t
+                have to keep refreshing it yourself.
               </p>
               <PricingCard />
             </div>

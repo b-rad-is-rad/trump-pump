@@ -41,9 +41,16 @@ export default function RootLayout({
               style={{ maxWidth: "960px" }}
               className="mx-auto px-6 py-4 flex items-center justify-between"
             >
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-5">
                 <a href="/" className="font-display text-xl gradient-text tracking-tight" style={{ textDecoration: "none" }}>
                   TRUMP PUMP
+                </a>
+                <a
+                  href="/feed"
+                  className="text-sm"
+                  style={{ color: "var(--text-secondary)", textDecoration: "none" }}
+                >
+                  Feed
                 </a>
               </div>
 
