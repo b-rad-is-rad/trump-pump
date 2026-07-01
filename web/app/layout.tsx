@@ -49,11 +49,7 @@ export default function RootLayout({
                 >
                   TRUMP PUMP
                 </a>
-                <a
-                  href="/feed"
-                  className="nav-link text-sm flex items-center gap-2"
-                >
-                  <span className="live-dot" aria-hidden="true" />
+                <a href="/feed" className="nav-link text-sm">
                   Feed
                 </a>
               </div>
