@@ -310,7 +310,7 @@ export default function Home() {
                 animationDelay: "40ms",
               }}
             >
-              The Donald Trump Stock Trade Tracker
+              The Donald Trump Stock Trade, Endorsement &amp; Policy Tracker
             </p>
 
             {/* Tagline */}
