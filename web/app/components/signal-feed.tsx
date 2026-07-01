@@ -74,10 +74,14 @@ const EVENT_TYPE_ICONS: Record<string, string> = {
 };
 
 function formatDate(iso: string) {
+  // Event/filing dates carry date-only (calendar) semantics and are stored as
+  // UTC midnight, so render in UTC — otherwise viewers behind UTC see the
+  // previous day (e.g. a Jul 1 endorsement showing as Jun 30).
   return new Date(iso).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
