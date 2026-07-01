@@ -205,12 +205,15 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
   const title = buildTitle(ticker, level, hasEndorsement, hasVisit, hasBuy, hasTrades, hasMacro);
   const details = parts.join("\n");
 
-  // Use the most recent event date as last event date
+  // Use the most recent event as last event date. Prefer a full timestamp
+  // (posted_at, from the Truth Social scanner) over the date-only event_date so
+  // same-day events sort by actual time; date-only events fall back to midnight.
   const allRelevant = [...endorsements, ...visits, ...tradeEvents, ...catalysts, ...macroEvents];
-  const latestDate = allRelevant
-    .map((e) => e.event_date)
-    .sort()
-    .reverse()[0] ?? events[0].event_date;
+  const latestDate =
+    [...allRelevant, ...(allRelevant.length === 0 ? [events[0]] : [])]
+      .map(eventInstant)
+      .sort()
+      .reverse()[0];
 
   const sourceEventKeys = allRelevant.map((e) => `${e.ticker}#${e.sort_key}`);
   const sourceEvents = allRelevant.map(buildSourceEvent);
@@ -233,6 +236,14 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     hasEndorsement,
     netPosition,
   };
+}
+
+// Comparable ISO instant for sorting: the full post timestamp when available
+// (posted_at, from the Truth Social scanner), else event_date at UTC midnight.
+function eventInstant(e: EventRecord): string {
+  const postedAt = e.event_details?.posted_at;
+  if (typeof postedAt === "string" && postedAt.length > 10) return postedAt;
+  return `${e.event_date}T00:00:00.000Z`;
 }
 
 function buildSourceEvent(event: EventRecord): SourceEvent {
