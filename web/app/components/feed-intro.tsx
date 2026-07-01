@@ -17,7 +17,6 @@ const EVENT_TYPES = [
 export default function FeedIntro() {
   return (
     <details
-      open
       className="gradient-border gradient-border-soft fade-up"
       style={{ marginBottom: "24px" }}
     >
