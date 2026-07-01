@@ -431,7 +431,10 @@ select.input-field {
 }
 
 .nav-link:hover {
-  color: var(--text-primary);
+  background: var(--gradient-horizontal);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .nav-link:hover::after {
