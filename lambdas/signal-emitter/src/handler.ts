@@ -7,7 +7,7 @@ import {
   sendBulkEmail,
   escapeHtml,
 } from "../../shared/email";
-import { calculateNetPosition } from "../../shared/signals";
+import { calculateNetPosition, formatTradeRange } from "../../shared/signals";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -248,14 +248,14 @@ function buildSourceEvent(event: EventRecord): SourceEvent {
     case "stock_purchase": {
       const min = Number(d.amount_range_min ?? 0);
       const max = Number(d.amount_range_max ?? 0);
-      summary = `Stock purchase: ${formatAmount((min + max) / 2)}`;
+      summary = `Stock purchase: ${formatTradeRange(min, max)}`;
       if (d.description) summary += ` — ${d.description}`;
       break;
     }
     case "stock_sell": {
       const min = Number(d.amount_range_min ?? 0);
       const max = Number(d.amount_range_max ?? 0);
-      summary = `Stock sale: ${formatAmount((min + max) / 2)}`;
+      summary = `Stock sale: ${formatTradeRange(min, max)}`;
       if (d.description) summary += ` — ${d.description}`;
       break;
     }
