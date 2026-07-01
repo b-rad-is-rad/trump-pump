@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 interface SourceEvent {
   type: string;
@@ -299,18 +300,41 @@ export default function SignalFeed() {
   const [error, setError] = useState<string | null>(null);
   const [collapsedIds, setCollapsedIds] = useState<Set<number>>(new Set());
 
-  const [page, setPage] = useState(1);
-  const [sort, setSort] = useState("last_event_date");
-  const [order, setOrder] = useState<"desc" | "asc">("desc");
-  const [searchInput, setSearchInput] = useState("");
-  const [tickerInput, setTickerInput] = useState("");
-  const [level, setLevel] = useState("");
-  const [hasStock, setHasStock] = useState(false);
-  const [hasEndorsement, setHasEndorsement] = useState(false);
-  const [hideSpy, setHideSpy] = useState(true);
+  // Seed initial filter/sort state from the URL so links are shareable and
+  // deep-linkable (e.g. /feed?sort=net_position&order=asc&ticker=MU). Read once
+  // on mount; thereafter state is the source of truth and syncs back to the URL.
+  const searchParams = useSearchParams();
+  const initialPage = parseInt(searchParams.get("page") ?? "1", 10);
+
+  const [page, setPage] = useState(Number.isFinite(initialPage) && initialPage > 0 ? initialPage : 1);
+  const [sort, setSort] = useState(searchParams.get("sort") ?? "last_event_date");
+  const [order, setOrder] = useState<"desc" | "asc">(searchParams.get("order") === "asc" ? "asc" : "desc");
+  const [searchInput, setSearchInput] = useState(searchParams.get("q") ?? "");
+  const [tickerInput, setTickerInput] = useState(searchParams.get("ticker") ?? "");
+  const [level, setLevel] = useState(searchParams.get("level") ?? "");
+  const [hasStock, setHasStock] = useState(searchParams.get("has_stock") === "true");
+  const [hasEndorsement, setHasEndorsement] = useState(searchParams.get("has_endorsement") === "true");
+  const [hideSpy, setHideSpy] = useState(searchParams.get("hide_spy") !== "false");
 
   const search = useDebounce(searchInput, 300);
   const ticker = useDebounce(tickerInput, 300);
+
+  // Reflect committed state in the URL (native History API — no server round
+  // trip, integrates with useSearchParams). Defaults are omitted for clean URLs.
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (search) params.set("q", search);
+    if (ticker) params.set("ticker", ticker);
+    if (level) params.set("level", level);
+    if (sort !== "last_event_date") params.set("sort", sort);
+    if (order !== "desc") params.set("order", order);
+    if (page > 1) params.set("page", String(page));
+    if (hasStock) params.set("has_stock", "true");
+    if (hasEndorsement) params.set("has_endorsement", "true");
+    if (!hideSpy) params.set("hide_spy", "false");
+    const qs = params.toString();
+    window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
+  }, [search, ticker, level, sort, order, page, hasStock, hasEndorsement, hideSpy]);
 
   const prevSearch = useRef(search);
   const prevTicker = useRef(ticker);

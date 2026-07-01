@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import SignalFeed from "../components/signal-feed";
@@ -33,7 +34,9 @@ export default async function FeedPage() {
         </div>
 
         <NotificationBanner />
-        <SignalFeed />
+        <Suspense fallback={null}>
+          <SignalFeed />
+        </Suspense>
       </div>
     </div>
   );
