@@ -38,7 +38,7 @@ export default function FeedIntro() {
           className="text-sm"
           style={{ color: "var(--text-secondary)", lineHeight: 1.7, margin: "14px 0 18px" }}
         >
-          Pump Watch tracks every stock Trump touches — his public endorsements,
+          Trump Pump tracks every stock Trump touches — his public endorsements,
           disclosed trades, visits, and the policy catalysts that follow —
           grouped by ticker and scored by how strongly those signals converge.
           Each card shows the ticker&apos;s event history, Trump&apos;s net
