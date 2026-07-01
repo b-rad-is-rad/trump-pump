@@ -10,7 +10,7 @@ export default function FeedCta() {
             className="text-sm"
             style={{ color: "var(--text-primary)", fontWeight: 500, margin: 0 }}
           >
-            Get alerted the moment Trump moves a stock
+            Get alerted the moment Trump pumps a stock
           </p>
           <p
             className="text-xs"
