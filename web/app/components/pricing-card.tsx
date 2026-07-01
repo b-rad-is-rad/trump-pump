@@ -11,7 +11,7 @@ export default function PricingCard() {
             className="font-display gradient-text"
             style={{ fontSize: "48px" }}
           >
-            $5
+            $6
           </span>
           <span
             className="font-data text-sm"
