@@ -11,7 +11,7 @@ export default function PricingCard() {
             className="font-display gradient-text"
             style={{ fontSize: "48px" }}
           >
-            $8
+            $6
           </span>
           <span
             className="font-data text-sm"
@@ -33,11 +33,11 @@ export default function PricingCard() {
           style={{ padding: "0 8px" }}
         >
           {[
-            "Real-time email and push notifications when Trump pumps a stock (SMS coming soon!)",
-            "Full signal feed with searchable history",
-            "Filter by ticker, signal level, or event type",
-            "Event timeline showing how signals converge",
-            "Live stock prices and Trump purchase price tracking",
+            "Real-time push notifications the moment Trump pumps a stock",
+            "Instant email alerts on every new signal",
+            "Level-up alerts when a ticker converges to L2, L3, or L4",
+            "SMS alerts (coming soon!)",
+            "The full signal feed stays free to browse — you're paying to be first to know",
           ].map((feature, i) => (
             <div key={i} className="flex items-center gap-3">
               <span style={{ color: "var(--accent-orange)", fontSize: "14px" }}>

@@ -160,6 +160,18 @@ body::after {
   pointer-events: none;
 }
 
+/* Rotating caret for <details><summary> disclosures */
+.details-caret {
+  display: inline-block;
+  font-size: 8px;
+  color: var(--text-dim);
+  transition: transform 0.2s ease;
+}
+
+details[open] .details-caret {
+  transform: rotate(180deg);
+}
+
 .gradient-border-hover {
   transition: box-shadow 0.3s ease;
 }
@@ -403,6 +415,42 @@ select.input-field {
 
 .btn-gradient:hover::before {
   background: rgba(255, 255, 255, 0.1);
+}
+
+/* ========================================
+   Nav links
+   ======================================== */
+.nav-link {
+  position: relative;
+  color: var(--text-secondary);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--gradient-horizontal);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-link:hover {
+  background: var(--gradient-horizontal);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.nav-link:hover::after {
+  transform: scaleX(1);
 }
 
 /* ========================================

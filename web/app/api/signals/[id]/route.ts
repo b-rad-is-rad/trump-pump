@@ -1,22 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
 import { getDb } from "@/lib/db";
 import { signals } from "@/lib/schema";
 import { validateApiKey } from "@/lib/api-auth";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { eq } from "drizzle-orm";
 
-// GET /api/signals/:id — user-facing, requires Clerk auth
+// GET /api/signals/:id — public feed. Rate limited and CDN-cached.
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId, has } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (!has({ plan: "subscriber" })) {
-    return NextResponse.json({ error: "Active subscription required" }, { status: 403 });
-  }
+  const limited = enforceRateLimit(request, "signal", { limit: 120, windowMs: 60_000 });
+  if (limited) return limited;
 
   const { id } = await params;
   const [signal] = await getDb()
@@ -29,7 +24,11 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  return NextResponse.json(signal);
+  return NextResponse.json(signal, {
+    headers: {
+      "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+    },
+  });
 }
 
 // PUT /api/signals/:id — Lambda-facing, requires API key

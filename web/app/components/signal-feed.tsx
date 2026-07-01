@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import FeedIntro from "./feed-intro";
 
 interface SourceEvent {
   type: string;
@@ -603,6 +604,8 @@ export default function SignalFeed() {
           </div>
         </div>
       </div>
+
+      <FeedIntro />
 
       {/* Top pagination */}
       {paginationControls}

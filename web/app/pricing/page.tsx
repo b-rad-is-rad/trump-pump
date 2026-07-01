@@ -15,7 +15,8 @@ export default function PricingPage() {
             className="text-sm"
             style={{ color: "var(--text-secondary)", lineHeight: "1.7" }}
           >
-            Subscribe to get full access to the signal feed and real-time alerts. Cancel anytime.
+            The feed is free to browse. Subscribe for real-time push and email
+            alerts the moment Trump moves a stock. Cancel anytime.
           </p>
         </div>
 
