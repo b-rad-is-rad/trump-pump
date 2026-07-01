@@ -17,16 +17,22 @@ const EVENT_TYPES = [
 export default function FeedIntro() {
   return (
     <details
-      className="gradient-border gradient-border-soft fade-up"
-      style={{ marginBottom: "24px" }}
+      className="fade-up"
+      style={{
+        marginBottom: "24px",
+        background: "var(--bg-surface)",
+        border: "1px solid var(--border)",
+        borderRadius: "10px",
+      }}
     >
       <summary
-        className="font-display text-base"
+        className="text-sm"
         style={{
           cursor: "pointer",
           listStyle: "none",
           padding: "14px 18px",
           color: "var(--text-primary)",
+          fontWeight: 700,
           userSelect: "none",
         }}
       >

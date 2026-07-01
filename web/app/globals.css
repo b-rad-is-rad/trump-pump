@@ -160,12 +160,6 @@ body::after {
   pointer-events: none;
 }
 
-/* Softer gradient border — between the subtle signal cards (0.35) and the
-   full-bright search bar. Used for the feed intro callout. */
-.gradient-border-soft::before {
-  opacity: 0.55;
-}
-
 .gradient-border-hover {
   transition: box-shadow 0.3s ease;
 }
