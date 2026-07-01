@@ -371,8 +371,8 @@ export default function Home() {
               </a>
               <a
                 href="/pricing"
-                className="btn-gradient"
-                style={{ padding: "12px 28px", textDecoration: "none", color: "white" }}
+                className="btn-gradient btn-l4"
+                style={{ padding: "12px 28px", textDecoration: "none" }}
               >
                 Get Real-Time Alerts
               </a>
@@ -563,205 +563,10 @@ export default function Home() {
               </p>
             </div>
 
-            {/* Real-time notifications */}
-            <div
-              className="mt-16 fade-up"
-              style={{ animationDelay: "225ms", width: "80%", margin: "64px auto 0" }}
-            >
-              <h2
-                className="font-display text-xl mb-3"
-                style={{ color: "var(--text-primary)" }}
-              >
-                Get Notified in Real Time
-              </h2>
-              <p
-                className="text-sm mb-6"
-                style={{
-                  color: "var(--text-secondary)",
-                  maxWidth: "480px",
-                  margin: "0 auto 24px",
-                  lineHeight: "1.7",
-                }}
-              >
-                When Trump pumps a stock, you&apos;ll
-                know about it within minutes — on your phone, in your inbox, or both.
-              </p>
-
-              <div className="flex flex-col gap-3 text-left">
-                {[
-                  {
-                    icon: "\u{1F514}",
-                    title: "Push Notifications",
-                    desc: "Instant push alerts straight to your phone \u2014 know within minutes of a Truth Social post, public endorsement, trades filing, or catalyst event.",
-                  },
-                  {
-                    icon: "\u{1F4E7}",
-                    title: "Email Alerts",
-                    desc: "Get a summary delivered to your inbox when a new signal fires or an existing ticker levels up.",
-                  },
-                  {
-                    icon: "\u{1F4C8}",
-                    title: "Level-Up Alerts",
-                    desc: "Get notified when a ticker progresses from L1 to L2, L3, or hits full L4 convergence of Trump pumpage.",
-                  },
-                  {
-                    icon: "\u{1F4AC}",
-                    title: "SMS Alerts",
-                    desc: "Text message alerts straight to your phone. No app needed.",
-                    comingSoon: true,
-                  },
-                ].map((item, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      background: "var(--bg-surface)",
-                      borderRadius: "10px",
-                      padding: "14px 16px",
-                      border: "1px solid var(--border-subtle)",
-                      display: "flex",
-                      alignItems: "start",
-                      gap: "12px",
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: "20px",
-                        flexShrink: 0,
-                        lineHeight: "1.4",
-                      }}
-                    >
-                      {item.icon}
-                    </span>
-                    <div>
-                      <span
-                        className="font-display text-sm"
-                        style={{ color: "var(--text-primary)" }}
-                      >
-                        {item.title}
-                      </span>
-                      {item.comingSoon && (
-                        <span
-                          className="pill pill-dim"
-                          style={{
-                            padding: "1px 8px",
-                            fontSize: "9px",
-                            marginLeft: "8px",
-                            fontWeight: 600,
-                            letterSpacing: "0.5px",
-                          }}
-                        >
-                          COMING SOON
-                        </span>
-                      )}
-                      <p
-                        className="text-xs mt-1"
-                        style={{
-                          color: "var(--text-secondary)",
-                          lineHeight: "1.6",
-                        }}
-                      >
-                        {item.desc}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* How We're Different */}
-            <div
-              className="w-full mt-16 fade-up"
-              style={{ animationDelay: "237ms" }}
-            >
-              <h2
-                className="font-display text-xl mb-3"
-                style={{ color: "var(--text-primary)" }}
-              >
-                Not Another Newsletter
-              </h2>
-              <p
-                className="text-sm mb-6"
-                style={{
-                  color: "var(--text-secondary)",
-                  maxWidth: "480px",
-                  margin: "0 auto 24px",
-                  lineHeight: "1.7",
-                }}
-              >
-                Other tools show you one piece of the Trump puzzle.
-                Newsletters give you general information and events.
-                Trump Pump alerts and shows you the whole picture for each stock ticker:
-              </p>
-
-              {(() => {
-                const items = [
-                  {
-                    them: "Newsletters and Discord servers send you a recap hours or days later.",
-                    us: "We alert you in real time — within minutes of a Truth Social post, rally endorsement, White House announcement, or filing drop.",
-                  },
-                  {
-                    them: "Most tools track one data source. You're left to cross-reference yourself.",
-                    us: "We scan Truth Social, news feeds, and OGE financial disclosures simultaneously and build a unified event timeline per ticker.",
-                  },
-                  {
-                    them: "Other tools simply show you Trumps stock filings. That's it.",
-                    us: "We connect the dots across Trump's endorsements, stock trades, executive visits, and government catalysts to surface convergence — the moment multiple signals line up on the same ticker.",
-                  },
-                ];
-                const card = (item: (typeof items)[0], i: number) => (
-                  <div
-                    key={i}
-                    className="flex-1"
-                    style={{
-                      background: "var(--bg-surface)",
-                      borderRadius: "10px",
-                      padding: "16px",
-                      border: "1px solid var(--border-subtle)",
-                      minWidth: 0,
-                    }}
-                  >
-                    <p
-                      className="text-xs"
-                      style={{
-                        color: "var(--text-secondary)",
-                        lineHeight: "1.6",
-                        opacity: 0.7,
-                      }}
-                    >
-                      <span style={{ marginRight: "6px", opacity: 0.5 }}>&#x2717;</span>
-                      {item.them}
-                    </p>
-                    <p
-                      className="text-sm mt-2"
-                      style={{
-                        color: "var(--text-primary)",
-                        lineHeight: "1.6",
-                      }}
-                    >
-                      {item.us}
-                    </p>
-                  </div>
-                );
-                return (
-                  <div className="flex flex-col gap-3 text-left">
-                    <div className="flex flex-col sm:flex-row gap-3">
-                      {card(items[0], 0)}
-                      {card(items[1], 1)}
-                    </div>
-                    <div className="flex justify-center">
-                      <div style={{ width: "100%", maxWidth: "calc(50% - 6px)" }}>
-                        {card(items[2], 2)}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-
             {/* Real signal card — DELL */}
             <div
               className="w-full mt-16 fade-up"
-              style={{ animationDelay: "250ms" }}
+              style={{ animationDelay: "212ms" }}
             >
               <h2
                 className="font-display text-xl mb-2"
@@ -780,7 +585,7 @@ export default function Home() {
               >
                 This is an actual signal card from the Trump Pump feed. Every company Trump
                 has traded stock in or endorsed gets one — with a full event
-                timeline showing exactly what he did and when. <strong>As each event happened, Trump Pump users were notified immediately.</strong>
+                timeline showing exactly what he did and when. <strong>As each event happened, Trump Pump subscribers were notified immediately.</strong>
               </p>
 
               {/* Return callout */}
@@ -813,44 +618,30 @@ export default function Home() {
               <DellSignalCard />
             </div>
 
-            {/* Separator */}
+            {/* Real-time notifications */}
             <div
-              className="fade-up"
-              style={{
-                width: "80px",
-                height: "2px",
-                background: "var(--gradient-horizontal)",
-                margin: "48px auto 0",
-                borderRadius: "1px",
-                animationDelay: "275ms",
-              }}
-            />
-
-            {/* Pricing */}
-            <div
-              className="mt-12 fade-up"
-              style={{ animationDelay: "300ms", width: "80%", margin: "48px auto 0" }}
+              className="mt-16 fade-up"
+              style={{ animationDelay: "225ms", width: "80%", margin: "64px auto 0" }}
             >
               <h2
-                className="font-display text-xl mb-2"
-                style={{ color: "var(--text-primary)", textAlign: "center" }}
+                className="font-display text-xl mb-3"
+                style={{ color: "var(--text-primary)" }}
               >
-                Get In On The Pump
+                Get Notified in Real Time
               </h2>
               <p
-                className="text-sm"
+                className="text-sm mb-6"
                 style={{
                   color: "var(--text-secondary)",
-                  lineHeight: "1.6",
-                  textAlign: "center",
                   maxWidth: "480px",
                   margin: "0 auto 24px",
+                  lineHeight: "1.7",
                 }}
               >
-                The feed is free to browse. Subscribe to get real-time push and
-                email alerts the moment Trump moves a stock — so you don&apos;t
-                have to keep refreshing it yourself.
+                When Trump pumps a stock, you&apos;ll
+                know about it within minutes — on your phone, in your inbox, or both.
               </p>
+
               <PricingCard />
             </div>
 
