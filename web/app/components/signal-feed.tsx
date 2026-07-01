@@ -166,8 +166,10 @@ function EventTimeline({ events, currentPrice }: { events: SourceEvent[]; curren
               width: "20px",
               height: "20px",
               borderRadius: "50%",
-              background: event.type === "stock_purchase" || event.type === "stock_sell"
+              background: event.type === "stock_purchase"
                 ? "rgba(46, 213, 115, 0.12)"
+                : event.type === "stock_sell"
+                ? "rgba(255, 71, 87, 0.12)"
                 : event.type === "endorsement"
                 ? "rgba(255, 107, 44, 0.12)"
                 : event.type === "visit"
@@ -176,8 +178,10 @@ function EventTimeline({ events, currentPrice }: { events: SourceEvent[]; curren
                 ? "rgba(255, 165, 2, 0.12)"
                 : "rgba(90, 90, 120, 0.12)",
               fontSize: "10px",
-              color: event.type === "stock_purchase" || event.type === "stock_sell"
+              color: event.type === "stock_purchase"
                 ? "var(--green)"
+                : event.type === "stock_sell"
+                ? "var(--red)"
                 : event.type === "endorsement"
                 ? "var(--accent-orange-light)"
                 : event.type === "visit"
@@ -213,8 +217,10 @@ function EventTimeline({ events, currentPrice }: { events: SourceEvent[]; curren
               )}
               <span
                 className={`pill ${
-                  event.type === "stock_purchase" || event.type === "stock_sell"
+                  event.type === "stock_purchase"
                     ? "pill-green"
+                    : event.type === "stock_sell"
+                    ? "pill-red"
                     : event.type === "endorsement"
                     ? "pill-orange"
                     : event.type === "visit"
