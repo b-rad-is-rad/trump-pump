@@ -163,7 +163,7 @@ body::after {
 /* Rotating caret for <details><summary> disclosures */
 .details-caret {
   display: inline-block;
-  font-size: 7px;
+  font-size: 8px;
   color: var(--text-dim);
   transition: transform 0.2s ease;
 }
