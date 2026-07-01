@@ -160,6 +160,18 @@ body::after {
   pointer-events: none;
 }
 
+/* Rotating caret for <details><summary> disclosures */
+.details-caret {
+  display: inline-block;
+  font-size: 9px;
+  color: var(--text-dim);
+  transition: transform 0.2s ease;
+}
+
+details[open] .details-caret {
+  transform: rotate(180deg);
+}
+
 .gradient-border-hover {
   transition: box-shadow 0.3s ease;
 }

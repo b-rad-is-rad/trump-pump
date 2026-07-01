@@ -25,9 +25,15 @@ export default function FeedIntro() {
           color: "var(--text-primary)",
           fontWeight: 700,
           userSelect: "none",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "6px",
         }}
       >
         How to use this feed
+        <span className="details-caret" aria-hidden="true">
+          ▼
+        </span>
       </summary>
 
       <div style={{ paddingTop: "14px" }}>
