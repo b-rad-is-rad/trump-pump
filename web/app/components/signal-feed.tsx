@@ -30,6 +30,7 @@ interface Signal {
   sourceEvents: SourceEvent[] | null;
   companyName: string | null;
   hasStock: boolean;
+  netPosition: number | null;
   createdAt: string;
 }
 
@@ -43,6 +44,7 @@ interface Pagination {
 const SORT_OPTIONS = [
   { value: "last_event_date", label: "Last Event" },
   { value: "ticker", label: "Ticker" },
+  { value: "net_position", label: "Net Position" },
 ] as const;
 
 const LEVEL_PILL: Record<number, string> = {
@@ -77,6 +79,15 @@ function formatDate(iso: string) {
     day: "numeric",
     year: "numeric",
   });
+}
+
+// Trump's net position in whole dollars → "+$1.2M" / "-$500K".
+function formatNetPosition(value: number): string {
+  const sign = value >= 0 ? "+" : "-";
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `${sign}$${Math.round(abs / 1_000)}K`;
+  return `${sign}$${abs}`;
 }
 
 function useDebounce<T>(value: T, delay: number): T {
@@ -155,8 +166,10 @@ function EventTimeline({ events, currentPrice }: { events: SourceEvent[]; curren
               width: "20px",
               height: "20px",
               borderRadius: "50%",
-              background: event.type === "stock_purchase" || event.type === "stock_sell"
+              background: event.type === "stock_purchase"
                 ? "rgba(46, 213, 115, 0.12)"
+                : event.type === "stock_sell"
+                ? "rgba(255, 71, 87, 0.12)"
                 : event.type === "endorsement"
                 ? "rgba(255, 107, 44, 0.12)"
                 : event.type === "visit"
@@ -165,8 +178,10 @@ function EventTimeline({ events, currentPrice }: { events: SourceEvent[]; curren
                 ? "rgba(255, 165, 2, 0.12)"
                 : "rgba(90, 90, 120, 0.12)",
               fontSize: "10px",
-              color: event.type === "stock_purchase" || event.type === "stock_sell"
+              color: event.type === "stock_purchase"
                 ? "var(--green)"
+                : event.type === "stock_sell"
+                ? "var(--red)"
                 : event.type === "endorsement"
                 ? "var(--accent-orange-light)"
                 : event.type === "visit"
@@ -202,8 +217,10 @@ function EventTimeline({ events, currentPrice }: { events: SourceEvent[]; curren
               )}
               <span
                 className={`pill ${
-                  event.type === "stock_purchase" || event.type === "stock_sell"
+                  event.type === "stock_purchase"
                     ? "pill-green"
+                    : event.type === "stock_sell"
+                    ? "pill-red"
                     : event.type === "endorsement"
                     ? "pill-orange"
                     : event.type === "visit"
@@ -647,6 +664,25 @@ export default function SignalFeed() {
                         }}
                       >
                         {signal.sourceEvents!.length} event{signal.sourceEvents!.length !== 1 ? "s" : ""}
+                      </span>
+                    )}
+
+                    {/* Net position */}
+                    {signal.netPosition != null && signal.netPosition !== 0 && (
+                      <span
+                        className="font-data"
+                        title="Trump's net disclosed position (purchases − sales)"
+                        style={{ fontSize: "11px", display: "flex", alignItems: "center", gap: "4px" }}
+                      >
+                        <span style={{ fontSize: "10px", color: "var(--text-dim)" }}>Net</span>
+                        <span
+                          style={{
+                            fontWeight: 600,
+                            color: signal.netPosition >= 0 ? "var(--green)" : "var(--red)",
+                          }}
+                        >
+                          {formatNetPosition(signal.netPosition)}
+                        </span>
                       </span>
                     )}
 

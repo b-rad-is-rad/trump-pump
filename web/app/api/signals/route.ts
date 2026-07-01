@@ -66,16 +66,22 @@ export async function GET(request: NextRequest) {
   const sortColumns = {
     last_event_date: signals.lastEventDate,
     ticker: signals.ticker,
+    net_position: signals.netPosition,
   } as const;
   const sortCol = sortColumns[sortBy as keyof typeof sortColumns] ?? signals.lastEventDate;
-  const orderFn = sortDir === "asc" ? asc : desc;
+  // Keep signals without a net position (endorsement-only, no trades) out of the
+  // way when sorting by it, regardless of direction.
+  const orderBy =
+    sortBy === "net_position"
+      ? sql`${sortCol} ${sortDir === "asc" ? sql`asc` : sql`desc`} nulls last`
+      : (sortDir === "asc" ? asc : desc)(sortCol);
 
   const [rows, countResult] = await Promise.all([
     getDb()
       .select()
       .from(signals)
       .where(where)
-      .orderBy(orderFn(sortCol))
+      .orderBy(orderBy)
       .limit(limit)
       .offset(offset),
     getDb()

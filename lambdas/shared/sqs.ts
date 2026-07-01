@@ -2,9 +2,17 @@ import { SQSClient, SendMessageCommand } from "@aws-sdk/client-sqs";
 
 const sqs = new SQSClient({});
 
+interface SignalGenOptions {
+  test?: boolean;
+  // When true, signal-emitter upserts the signal but skips the per-ticker
+  // email. Used by the filing-processor, which sends one consolidated
+  // disclosure email itself instead of one email per ticker.
+  suppressEmail?: boolean;
+}
+
 export async function sendSignalGenMessage(
   ticker: string,
-  test?: boolean
+  opts: SignalGenOptions = {}
 ): Promise<void> {
   const queueUrl = process.env.SIGNAL_QUEUE_URL;
   if (!queueUrl) {
@@ -13,8 +21,11 @@ export async function sendSignalGenMessage(
   }
 
   const body: Record<string, unknown> = { ticker };
-  if (test) {
+  if (opts.test) {
     body.test = true;
+  }
+  if (opts.suppressEmail) {
+    body.suppressEmail = true;
   }
 
   await sqs.send(

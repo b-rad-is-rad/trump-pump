@@ -6,9 +6,12 @@ import { initAnthropic } from "../../shared/anthropic";
 import { writeEvent } from "../../shared/events";
 import { sendSignalGenMessage } from "../../shared/sqs";
 import { validateTicker } from "../../shared/ticker";
+import { resolveEmailRecipients, sendBulkEmail, escapeHtml } from "../../shared/email";
 
 const SSM_PREFIX = "/trump-pump";
 const EVENTS_TABLE = process.env.EVENTS_TABLE || "trump-pump-events";
+const SITE_URL = "https://trump-pump.lol";
+const TOP_PURCHASES_COUNT = 5;
 
 const s3 = new S3Client({});
 
@@ -308,12 +311,29 @@ function formatAmount(min: number): string {
   return "$100K+";
 }
 
+// Trump's largest disclosed purchases, ranked by dollar amount (highest first).
+function topPurchases(trades: FilingTrade[], n: number): FilingTrade[] {
+  return trades
+    .filter((t) => t.type === "purchase")
+    .sort(
+      (a, b) =>
+        b.amount_range_min - a.amount_range_min ||
+        b.amount_range_max - a.amount_range_max
+    )
+    .slice(0, n);
+}
+
+// "NVDA — $1M+ (NVIDIA CORP)"
+function formatPurchaseLine(trade: FilingTrade): string {
+  const amount = formatAmount(trade.amount_range_min);
+  return trade.description
+    ? `${trade.ticker} — ${amount} (${trade.description})`
+    : `${trade.ticker} — ${amount}`;
+}
+
 async function sendFilingAlert(
   fileDate: string,
-  totalTrades: number,
-  totalPurchases: number,
-  totalSales: number,
-  tickers: string[],
+  trades: FilingTrade[],
   testMode: boolean = false
 ): Promise<void> {
   const userKey = await getSSMParam(`${SSM_PREFIX}/${testMode ? "pushover-owner-key" : "pushover-group-key"}`, true);
@@ -323,13 +343,17 @@ async function sendFilingAlert(
     return;
   }
 
-  const message = [
-    `${totalPurchases} purchase(s), ${totalSales} sale(s)`,
-    ``,
-    `Tickers: ${tickers.join(", ")}`,
-    ``,
-    `https://trump-pump.lol/feed`,
-  ].join("\n");
+  const totalPurchases = trades.filter((t) => t.type === "purchase").length;
+  const totalSales = trades.length - totalPurchases;
+  const tickers = [...new Set(trades.map((t) => t.ticker))];
+  const top = topPurchases(trades, TOP_PURCHASES_COUNT);
+
+  const lines = [`${totalPurchases} purchase(s), ${totalSales} sale(s)`];
+  if (top.length > 0) {
+    lines.push("", "Top purchases:");
+    top.forEach((t, i) => lines.push(`${i + 1}. ${formatPurchaseLine(t)}`));
+  }
+  lines.push("", `Tickers: ${tickers.join(", ")}`, "", `${SITE_URL}/feed`);
 
   const response = await fetch("https://api.pushover.net/1/messages.json", {
     method: "POST",
@@ -337,9 +361,9 @@ async function sendFilingAlert(
     body: JSON.stringify({
       token: apiToken,
       user: userKey,
-      title: `${testMode ? "[TEST] " : ""}278-T Filing (${fileDate}) — ${totalTrades} trades`,
-      message,
-      url: "https://trump-pump.lol/feed",
+      title: `${testMode ? "[TEST] " : ""}278-T Filing (${fileDate}) — ${trades.length} trades`,
+      message: lines.join("\n"),
+      url: `${SITE_URL}/feed`,
       url_title: "View Signal Feed",
       priority: 0,
       sound: "persistent",
@@ -351,6 +375,114 @@ async function sendFilingAlert(
   } else {
     console.log("Filing alert sent via Pushover");
   }
+}
+
+function buildFilingEmailHtml(fileDate: string, trades: FilingTrade[]): string {
+  const totalPurchases = trades.filter((t) => t.type === "purchase").length;
+  const totalSales = trades.length - totalPurchases;
+  const tickers = [...new Set(trades.map((t) => t.ticker))];
+  const top = topPurchases(trades, TOP_PURCHASES_COUNT);
+
+  const purchaseRows = top
+    .map((t, i) => {
+      const amount = formatAmount(t.amount_range_min);
+      return `<tr>
+        <td style="padding:8px 10px;color:#5A5A78;font-size:13px;width:24px;">${i + 1}</td>
+        <td style="padding:8px 10px;">
+          <span style="color:#FF6B2C;font-weight:800;font-size:15px;">${escapeHtml(t.ticker)}</span>
+          ${t.description ? `<span style="color:#5A5A78;font-size:12px;margin-left:8px;">${escapeHtml(t.description)}</span>` : ""}
+        </td>
+        <td style="padding:8px 10px;text-align:right;color:#2ED573;font-weight:700;font-size:14px;white-space:nowrap;">${amount}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const purchasesTable =
+    top.length > 0
+      ? `<div style="color:#B0B0C8;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Top ${top.length} purchase${top.length === 1 ? "" : "s"} by amount</div>
+         <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:20px;">${purchaseRows}</table>`
+      : "";
+
+  return `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#08080C;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#08080C;padding:32px 16px;">
+    <tr><td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+        <!-- Gradient line -->
+        <tr><td style="height:2px;background:linear-gradient(90deg,#FF6B2C,#D946A8,#8B5CF6);"></td></tr>
+        <!-- Header -->
+        <tr><td style="padding:20px 0 24px;">
+          <span style="font-size:18px;font-weight:800;letter-spacing:-0.03em;color:#FF6B2C;">TRUMP PUMP</span>
+        </td></tr>
+        <!-- Filing Card -->
+        <tr><td style="background:#16162A;border-radius:10px;border:1px solid #1E1E32;padding:24px;">
+          <div style="font-size:20px;font-weight:800;color:#FFFFFF;letter-spacing:-0.02em;margin-bottom:4px;">New 278-T Disclosure</div>
+          <div style="color:#5A5A78;font-size:13px;margin-bottom:16px;">Filed ${escapeHtml(fileDate)}</div>
+          <div style="color:#B0B0C8;font-size:14px;margin-bottom:20px;">
+            ${totalPurchases} purchase${totalPurchases === 1 ? "" : "s"}, ${totalSales} sale${totalSales === 1 ? "" : "s"} across ${tickers.length} ticker${tickers.length === 1 ? "" : "s"}.
+          </div>
+          ${purchasesTable}
+          <!-- CTA -->
+          <table cellpadding="0" cellspacing="0"><tr><td style="background:linear-gradient(135deg,#FF6B2C,#D946A8,#8B5CF6);border-radius:8px;">
+            <a href="${SITE_URL}/feed" style="display:inline-block;padding:10px 28px;color:white;text-decoration:none;font-weight:600;font-size:13px;">View Signal Feed</a>
+          </td></tr></table>
+        </td></tr>
+        <!-- Footer -->
+        <tr><td style="padding-top:20px;">
+          <p style="color:#3A3A56;font-size:11px;margin:0;">
+            You're receiving this because you subscribed to Trump Pump.
+            <a href="${SITE_URL}/pricing" style="color:#5A5A78;">Manage subscription</a>
+          </p>
+          <p style="color:#3A3A56;font-size:11px;margin:6px 0 0;">
+            Not financial advice. Always do your own research.
+          </p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function sendFilingEmail(
+  fileDate: string,
+  trades: FilingTrade[],
+  testMode: boolean = false
+): Promise<void> {
+  const resendApiKey = await getSSMParam(`${SSM_PREFIX}/resend-api-key`, true);
+  if (!resendApiKey) {
+    console.log("Resend API key not found in SSM, skipping filing email");
+    return;
+  }
+
+  const recipients = await resolveEmailRecipients(testMode);
+  if (recipients.length === 0) return;
+
+  const totalPurchases = trades.filter((t) => t.type === "purchase").length;
+  const totalSales = trades.length - totalPurchases;
+  const top = topPurchases(trades, TOP_PURCHASES_COUNT);
+
+  const textLines = [
+    `New 278-T disclosure filed ${fileDate}`,
+    `${totalPurchases} purchase(s), ${totalSales} sale(s)`,
+  ];
+  if (top.length > 0) {
+    textLines.push("", "Top purchases:");
+    top.forEach((t, i) => textLines.push(`${i + 1}. ${formatPurchaseLine(t)}`));
+  }
+  textLines.push("", `View the signal feed: ${SITE_URL}/feed`);
+
+  console.log(`Sending filing email to ${recipients.length} subscriber(s)`);
+
+  await sendBulkEmail({
+    resendApiKey,
+    recipients,
+    subject: `${testMode ? "[TEST] " : ""}New Trump 278-T Disclosure (${fileDate})`,
+    html: buildFilingEmailHtml(fileDate, trades),
+    text: textLines.join("\n"),
+  });
 }
 
 async function writeEvents(trades: FilingTrade[]): Promise<void> {
@@ -391,15 +523,16 @@ async function processSingleFiling(bucket: string, key: string, fileDate: string
   console.log("Writing events to DynamoDB...");
   await writeEvents(enrichedTrades);
 
-  // Step 5: Send Pushover notification and signal gen messages (only if trades found)
+  // Step 5: Send one consolidated Pushover + email per filing, then trigger
+  // signal generation per ticker. Per-ticker emails are suppressed since this
+  // filing's email already covers every stock in the disclosure.
   if (enrichedTrades.length > 0) {
     const tickers = [...new Set(enrichedTrades.map((t) => t.ticker))];
-    const purchases = enrichedTrades.filter((t) => t.type === "purchase");
-    const sales = enrichedTrades.filter((t) => t.type !== "purchase");
-    await sendFilingAlert(fileDate, enrichedTrades.length, purchases.length, sales.length, tickers, testMode);
+    await sendFilingAlert(fileDate, enrichedTrades, testMode);
+    await sendFilingEmail(fileDate, enrichedTrades, testMode);
 
     for (const ticker of tickers) {
-      await sendSignalGenMessage(ticker, undefined, testMode);
+      await sendSignalGenMessage(ticker, { test: testMode, suppressEmail: true });
     }
   } else {
     console.log("No trades found, skipping notifications and signal gen.");
