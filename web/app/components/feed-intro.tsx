@@ -18,12 +18,8 @@ export default function FeedIntro() {
   return (
     <details
       open
-      className="gradient-border fade-up"
-      style={{
-        marginBottom: "24px",
-        boxShadow:
-          "0 0 24px rgba(255, 107, 44, 0.06), 0 0 48px rgba(139, 92, 246, 0.04)",
-      }}
+      className="gradient-border gradient-border-soft fade-up"
+      style={{ marginBottom: "24px" }}
     >
       <summary
         className="font-display text-base"
