@@ -94,20 +94,12 @@ export default function FeedIntro() {
 
         <p
           className="text-sm"
-          style={{ color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "12px" }}
+          style={{ color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}
         >
           Use the controls below to search or filter by ticker, level, or event
           type, and sort by most recent event, ticker, or Trump&apos;s net
           position. Filters sync to the URL, so any view you land on is
           shareable.
-        </p>
-
-        <p className="text-sm" style={{ color: "var(--text-dim)", lineHeight: 1.7, margin: 0 }}>
-          The feed is free to browse.{" "}
-          <a href="/pricing" className="nav-link" style={{ color: "var(--accent-orange)" }}>
-            Subscribe
-          </a>{" "}
-          to get real-time push and email alerts the moment a new signal fires.
         </p>
       </div>
     </details>
