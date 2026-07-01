@@ -585,7 +585,7 @@ export default function Home() {
               >
                 This is an actual signal card from the Trump Pump feed. Every company Trump
                 has traded stock in or endorsed gets one — with a full event
-                timeline showing exactly what he did and when. <strong>As each event happened, Trump Pump users were notified immediately.</strong>
+                timeline showing exactly what he did and when. <strong>As each event happened, Trump Pump subscribers were notified immediately.</strong>
               </p>
 
               {/* Return callout */}
