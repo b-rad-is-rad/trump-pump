@@ -7,6 +7,7 @@ import { writeEvent } from "../../shared/events";
 import { sendSignalGenMessage } from "../../shared/sqs";
 import { validateTicker } from "../../shared/ticker";
 import { resolveEmailRecipients, sendBulkEmail, escapeHtml } from "../../shared/email";
+import { formatTradeRange } from "../../shared/signals";
 
 const SSM_PREFIX = "/trump-pump";
 const EVENTS_TABLE = process.env.EVENTS_TABLE || "trump-pump-events";
@@ -302,15 +303,6 @@ async function enrichWithPrices(trades: FilingTrade[]): Promise<FilingTrade[]> {
   return trades;
 }
 
-function formatAmount(min: number): string {
-  if (min >= 25_000_001) return "$25M+";
-  if (min >= 5_000_001) return "$5M+";
-  if (min >= 1_000_001) return "$1M+";
-  if (min >= 500_001) return "$500K+";
-  if (min >= 250_001) return "$250K+";
-  return "$100K+";
-}
-
 // Trump's largest disclosed purchases, ranked by dollar amount (highest first).
 function topPurchases(trades: FilingTrade[], n: number): FilingTrade[] {
   return trades
@@ -323,9 +315,9 @@ function topPurchases(trades: FilingTrade[], n: number): FilingTrade[] {
     .slice(0, n);
 }
 
-// "NVDA — $1M+ (NVIDIA CORP)"
+// "NVDA — $1M–$5M (NVIDIA CORP)"
 function formatPurchaseLine(trade: FilingTrade): string {
-  const amount = formatAmount(trade.amount_range_min);
+  const amount = formatTradeRange(trade.amount_range_min, trade.amount_range_max);
   return trade.description
     ? `${trade.ticker} — ${amount} (${trade.description})`
     : `${trade.ticker} — ${amount}`;
@@ -385,7 +377,7 @@ function buildFilingEmailHtml(fileDate: string, trades: FilingTrade[]): string {
 
   const purchaseRows = top
     .map((t, i) => {
-      const amount = formatAmount(t.amount_range_min);
+      const amount = formatTradeRange(t.amount_range_min, t.amount_range_max);
       return `<tr>
         <td style="padding:8px 10px;color:#5A5A78;font-size:13px;width:24px;">${i + 1}</td>
         <td style="padding:8px 10px;">

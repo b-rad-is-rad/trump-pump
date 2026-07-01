@@ -80,10 +80,13 @@ const EVENT_TYPE_ICONS: Record<string, string> = {
 };
 
 function formatDate(iso: string) {
+  // Dates are calendar/date-only (UTC midnight); render in UTC so viewers
+  // behind UTC don't see the previous day. See signal-feed.tsx formatDate.
   return new Date(iso).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
