@@ -371,8 +371,8 @@ export default function Home() {
               </a>
               <a
                 href="/pricing"
-                className="btn-ghost"
-                style={{ padding: "12px 28px", textDecoration: "none" }}
+                className="btn-gradient"
+                style={{ padding: "12px 28px", textDecoration: "none", color: "white" }}
               >
                 Get Real-Time Alerts
               </a>
