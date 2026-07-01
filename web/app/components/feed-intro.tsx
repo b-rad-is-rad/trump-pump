@@ -18,26 +18,24 @@ export default function FeedIntro() {
   return (
     <details
       open
-      className="fade-up"
+      className="gradient-border fade-up"
       style={{
         marginBottom: "24px",
-        background: "var(--bg-surface)",
-        border: "1px solid var(--border-subtle)",
-        borderRadius: "10px",
+        boxShadow:
+          "0 0 24px rgba(255, 107, 44, 0.06), 0 0 48px rgba(139, 92, 246, 0.04)",
       }}
     >
       <summary
-        className="text-sm"
+        className="font-display text-base"
         style={{
           cursor: "pointer",
           listStyle: "none",
           padding: "14px 18px",
-          color: "var(--text-secondary)",
-          fontWeight: 500,
+          color: "var(--text-primary)",
           userSelect: "none",
         }}
       >
-        How to read this feed
+        How to use this feed
       </summary>
 
       <div style={{ padding: "0 18px 18px", borderTop: "1px solid var(--border-subtle)" }}>
