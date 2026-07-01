@@ -323,7 +323,7 @@ export default function Home() {
                 animationDelay: "50ms",
               }}
             >
-              Trump moves the market. Get notified in real time so you can move with it.
+              Trump moves the market — and takes his cut. Time to take yours.
             </p>
 
             {/* Divider */}
@@ -351,10 +351,10 @@ export default function Home() {
                 animationDelay: "100ms",
               }}
             >
-              You&apos;re not paying attention to everything Trump does or says.
-              You&apos;re not refreshing his Truth Social posts at 2am.
-              You&apos;re not reading and parsing his 113 page financial filings.
-              <strong>We are — and we&apos;ll alert you the moment his trades, endorsements, and policy moves
+              You&apos;re not refreshing Truth Social at 2am.
+              You&apos;re not parsing his 113-page financial filings.
+              You&apos;re not cross-referencing rally speeches with Pentagon contracts.
+              <strong> We are — and we&apos;ll alert you the moment his trades, endorsements, and policy moves
               line up on a stock.</strong>
             </p>
 
@@ -498,8 +498,9 @@ export default function Home() {
                   lineHeight: "1.7",
                 }}
               >
-                A repeating cycle has emerged around Trump-linked stocks. The
-                sequence typically looks like this:
+                A repeating cycle has emerged around Trump-linked stocks.
+                Insiders see it coming. Everyone else reads about it after the
+                move. The sequence looks like this:
               </p>
 
               <div
@@ -531,7 +532,7 @@ export default function Home() {
                     {
                       step: "4",
                       color: "var(--accent-purple-light)",
-                      text: "The stock moves. The early signals gave days or weeks of lead time before the price fully reacted.",
+                      text: "The stock moves. Whoever saw the early signals had days or weeks of lead time before the price fully reacted.",
                     },
                   ].map((item) => (
                     <div key={item.step} className="flex gap-3 items-start">
@@ -570,9 +571,11 @@ export default function Home() {
                   lineHeight: "1.7",
                 }}
               >
-                Trump Pump tracks every step of this cycle in real time, alerting
-                you along the way so you can see the pattern forming before it
-                completes.
+                That lead time is the whole game, and it has never belonged to
+                you. Trump Pump tracks every step of the cycle and alerts you
+                in real time, so you see the pattern forming before it
+                completes — not in next week&apos;s headlines. The information
+                is public. The edge never was. Take it back.
               </p>
             </div>
 
