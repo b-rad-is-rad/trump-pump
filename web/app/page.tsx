@@ -672,7 +672,14 @@ export default function Home() {
               }}
             >
               Trump Pump is not financial advice. Signals are informational only.
-              Always do your own research before making investment decisions.
+              Always do your own research before making investment decisions.{" "}
+              <a
+                href="/disclaimer"
+                style={{ color: "var(--text-muted)", textDecoration: "underline" }}
+              >
+                Read the full disclaimer
+              </a>
+              .
             </p>
           </div>
         </Show>
