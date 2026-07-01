@@ -100,12 +100,13 @@ export default function RootLayout({
               style={{ maxWidth: "960px" }}
               className="mx-auto px-6 py-5 flex items-center justify-between"
             >
-              <span
-                className="text-xs uppercase tracking-wider font-medium"
-                style={{ color: "var(--text-muted)" }}
+              <a
+                href="/disclaimer"
+                className="text-xs uppercase tracking-wider font-medium nav-link"
+                style={{ color: "var(--text-muted)", textDecoration: "none" }}
               >
                 Not financial advice
-              </span>
+              </a>
               <span
                 className="text-xs"
                 style={{ color: "var(--text-muted)" }}
