@@ -52,9 +52,11 @@ const DDL = [
     price_1d DOUBLE PRECISION,
     price_7d DOUBLE PRECISION,
     price_30d DOUBLE PRECISION,
+    price_60d DOUBLE PRECISION,
     spy_price_1d DOUBLE PRECISION,
     spy_price_7d DOUBLE PRECISION,
     spy_price_30d DOUBLE PRECISION,
+    spy_price_60d DOUBLE PRECISION,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
   `CREATE INDEX IF NOT EXISTS idx_snapshots_ticker ON signal_snapshots (ticker)`,

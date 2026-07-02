@@ -11,7 +11,9 @@ import { fetchFirstCloseOnOrAfter } from "../../shared/ticker";
 
 const SSM_PREFIX = "/trump-pump";
 
-const WINDOWS = [1, 7, 30] as const;
+// 60d matches SIGNAL_WINDOW_DAYS in the signal-emitter, so the last window
+// grades a signal over exactly the period the ranking considered it alive.
+const WINDOWS = [1, 7, 30, 60] as const;
 type WindowDays = (typeof WINDOWS)[number];
 
 interface SnapshotRow {
@@ -23,9 +25,11 @@ interface SnapshotRow {
   price_1d: number | null;
   price_7d: number | null;
   price_30d: number | null;
+  price_60d: number | null;
   spy_price_1d: number | null;
   spy_price_7d: number | null;
   spy_price_30d: number | null;
+  spy_price_60d: number | null;
 }
 
 function windowTarget(emittedAt: string, days: number): Date {
@@ -53,14 +57,15 @@ export async function handler(): Promise<void> {
 
   const rows = (await sql`
     SELECT id, ticker, emitted_at, entry_price, spy_entry_price,
-           price_1d, price_7d, price_30d,
-           spy_price_1d, spy_price_7d, spy_price_30d
+           price_1d, price_7d, price_30d, price_60d,
+           spy_price_1d, spy_price_7d, spy_price_30d, spy_price_60d
     FROM signal_snapshots
     WHERE entry_price IS NULL
        OR spy_entry_price IS NULL
        OR (price_1d IS NULL AND emitted_at <= NOW() - INTERVAL '1 day')
        OR (price_7d IS NULL AND emitted_at <= NOW() - INTERVAL '7 days')
        OR (price_30d IS NULL AND emitted_at <= NOW() - INTERVAL '30 days')
+       OR (price_60d IS NULL AND emitted_at <= NOW() - INTERVAL '60 days')
     ORDER BY emitted_at
   `) as SnapshotRow[];
 
@@ -73,8 +78,8 @@ export async function handler(): Promise<void> {
     // non-null columns untouched.
     let entryPrice: number | null = null;
     let spyEntryPrice: number | null = null;
-    const prices: Record<WindowDays, number | null> = { 1: null, 7: null, 30: null };
-    const spyPrices: Record<WindowDays, number | null> = { 1: null, 7: null, 30: null };
+    const prices: Record<WindowDays, number | null> = { 1: null, 7: null, 30: null, 60: null };
+    const spyPrices: Record<WindowDays, number | null> = { 1: null, 7: null, 30: null, 60: null };
 
     if (row.entry_price == null) {
       entryPrice = await fetchFirstCloseOnOrAfter(row.ticker, new Date(row.emitted_at));
@@ -110,9 +115,11 @@ export async function handler(): Promise<void> {
         price_1d        = COALESCE(price_1d, ${prices[1]}),
         price_7d        = COALESCE(price_7d, ${prices[7]}),
         price_30d       = COALESCE(price_30d, ${prices[30]}),
+        price_60d       = COALESCE(price_60d, ${prices[60]}),
         spy_price_1d    = COALESCE(spy_price_1d, ${spyPrices[1]}),
         spy_price_7d    = COALESCE(spy_price_7d, ${spyPrices[7]}),
-        spy_price_30d   = COALESCE(spy_price_30d, ${spyPrices[30]})
+        spy_price_30d   = COALESCE(spy_price_30d, ${spyPrices[30]}),
+        spy_price_60d   = COALESCE(spy_price_60d, ${spyPrices[60]})
       WHERE id = ${row.id}
     `;
     updated++;

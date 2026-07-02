@@ -60,9 +60,13 @@ export const signalSnapshots = pgTable(
     price1d: doublePrecision("price_1d"),
     price7d: doublePrecision("price_7d"),
     price30d: doublePrecision("price_30d"),
+    // 60d matches the signal-emitter's SIGNAL_WINDOW_DAYS: grades the signal
+    // over exactly the period the ranking considered it alive.
+    price60d: doublePrecision("price_60d"),
     spyPrice1d: doublePrecision("spy_price_1d"),
     spyPrice7d: doublePrecision("spy_price_7d"),
     spyPrice30d: doublePrecision("spy_price_30d"),
+    spyPrice60d: doublePrecision("spy_price_60d"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
