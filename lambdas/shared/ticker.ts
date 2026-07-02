@@ -37,6 +37,34 @@ export async function validateTicker(ticker: string | null): Promise<string | nu
 }
 
 /**
+ * Fetches the first available daily close on or after the given date, looking
+ * ahead up to maxDays. Handles weekends/holidays where the exact date has no
+ * close. Returns null if no trading day with data exists in the window.
+ */
+export async function fetchFirstCloseOnOrAfter(
+  ticker: string,
+  date: string | Date,
+  maxDays = 5
+): Promise<number | null> {
+  try {
+    const period1 = Math.floor(new Date(date).getTime() / 1000);
+    const period2 = period1 + maxDays * 86400;
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?period1=${period1}&period2=${period2}&interval=1d`;
+    const response = await fetch(url, {
+      headers: { "User-Agent": "TrumpPump/1.0" },
+    });
+    if (!response.ok) return null;
+
+    const data = (await response.json()) as any;
+    const closes: Array<number | null> = data?.chart?.result?.[0]?.indicators?.quote?.[0]?.close ?? [];
+    const first = closes.find((c) => c != null);
+    return first != null ? Math.round(first * 100) / 100 : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Fetches the stock price for a ticker. If date is provided, fetches historical close price.
  * Otherwise returns current market price.
  */
