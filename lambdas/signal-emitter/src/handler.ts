@@ -238,9 +238,18 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
   };
 }
 
-// Comparable ISO instant for sorting: the full post timestamp when available
-// (posted_at, from the Truth Social scanner), else event_date at UTC midnight.
+// Comparable ISO instant for when the event became publicly knowable. Trade
+// events use file_date — the transaction date is days/weeks earlier and wasn't
+// public until the 278-T was filed, so freshness keyed on it would backdate
+// brand-new disclosures. Posts use the full posted_at timestamp; everything
+// else falls back to event_date at UTC midnight.
 function eventInstant(e: EventRecord): string {
+  if (e.event_type === "stock_purchase" || e.event_type === "stock_sell") {
+    const fileDate = e.event_details?.file_date;
+    if (typeof fileDate === "string" && fileDate.length >= 10) {
+      return `${fileDate.slice(0, 10)}T00:00:00.000Z`;
+    }
+  }
   const postedAt = e.event_details?.posted_at;
   if (typeof postedAt === "string" && postedAt.length > 10) return postedAt;
   return `${e.event_date}T00:00:00.000Z`;
