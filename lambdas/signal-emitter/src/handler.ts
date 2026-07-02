@@ -15,6 +15,11 @@ const SSM_PREFIX = "/trump-pump";
 const SITE_URL = "https://trump-pump.lol";
 const EVENTS_TABLE = process.env.EVENTS_TABLE || "trump-pump-events";
 
+// Events older than this (measured from when they became publicly knowable)
+// stop counting toward levels 2+, so convergence means events actually
+// clustered in time and levels decay instead of ratcheting up forever.
+const SIGNAL_WINDOW_DAYS = parseInt(process.env.SIGNAL_WINDOW_DAYS || "60", 10);
+
 interface SQSEvent {
   Records: Array<{
     body: string;
@@ -95,6 +100,11 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     (e) => e.event_type === "stock_purchase" || e.event_type === "stock_sell"
   );
 
+  // All-time flags drive the descriptive fields (title, trigger, details,
+  // net position). The level itself only counts events inside the signal
+  // window — keyed on eventInstant, i.e. when each event became publicly
+  // knowable — with an all-time floor of L1 so tickers with history stay in
+  // the feed as a record instead of vanishing when their events age out.
   const hasEndorsement = endorsements.length > 0;
   const multipleEndorsements = endorsements.length > 1;
   const hasVisit = visits.length > 0;
@@ -103,37 +113,30 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
   const hasBuy = netPosition > 0;
   const hasTrades = tradeEvents.length > 0;
 
-  // Determine level
-  let level = 0;
+  const cutoff = Date.now() - SIGNAL_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const isActive = (e: EventRecord) => new Date(eventInstant(e)).getTime() >= cutoff;
+  const activeEndorsements = endorsements.filter(isActive);
+  const activeTrades = tradeEvents.filter(isActive);
 
-  if (hasBuy && hasEndorsement && hasVisit) {
-    level = 4;
-  } else if (hasBuy && hasEndorsement) {
-    level = 3;
-  } else if (hasBuy && hasVisit) {
-    level = 3;
-  } else if (multipleEndorsements && hasVisit) {
-    level = 3;
-  } else if (hasEndorsement && hasVisit) {
-    level = 2;
-  } else if (multipleEndorsements) {
-    level = 2;
-  } else if (hasBuy) {
-    level = 1;
-  } else if (hasTrades) {
-    level = 1;
-  } else if (hasEndorsement) {
-    level = 1;
-  } else if (hasVisit) {
-    level = 1;
-  } else if (hasMacro) {
-    level = 1;
-  }
-
-  // Catalysts boost signal level by +1 (max 4)
-  if (catalysts.length > 0 && level > 0) {
-    level = Math.min(4, level + 1);
-  }
+  const activeLevel = computeLevel({
+    hasBuy: calculateNetPosition(activeTrades) > 0,
+    hasTrades: activeTrades.length > 0,
+    hasEndorsement: activeEndorsements.length > 0,
+    multipleEndorsements: activeEndorsements.length > 1,
+    hasVisit: visits.some(isActive),
+    hasMacro: macroEvents.some(isActive),
+    hasCatalyst: catalysts.some(isActive),
+  });
+  const allTimeLevel = computeLevel({
+    hasBuy,
+    hasTrades,
+    hasEndorsement,
+    multipleEndorsements,
+    hasVisit,
+    hasMacro,
+    hasCatalyst: catalysts.length > 0,
+  });
+  const level = Math.max(activeLevel, Math.min(allTimeLevel, 1));
 
   if (level === 0) return null;
 
@@ -236,6 +239,51 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
     hasEndorsement,
     netPosition,
   };
+}
+
+interface LevelFlags {
+  hasBuy: boolean;
+  hasTrades: boolean;
+  hasEndorsement: boolean;
+  multipleEndorsements: boolean;
+  hasVisit: boolean;
+  hasMacro: boolean;
+  hasCatalyst: boolean;
+}
+
+function computeLevel(f: LevelFlags): number {
+  let level = 0;
+
+  if (f.hasBuy && f.hasEndorsement && f.hasVisit) {
+    level = 4;
+  } else if (f.hasBuy && f.hasEndorsement) {
+    level = 3;
+  } else if (f.hasBuy && f.hasVisit) {
+    level = 3;
+  } else if (f.multipleEndorsements && f.hasVisit) {
+    level = 3;
+  } else if (f.hasEndorsement && f.hasVisit) {
+    level = 2;
+  } else if (f.multipleEndorsements) {
+    level = 2;
+  } else if (f.hasBuy) {
+    level = 1;
+  } else if (f.hasTrades) {
+    level = 1;
+  } else if (f.hasEndorsement) {
+    level = 1;
+  } else if (f.hasVisit) {
+    level = 1;
+  } else if (f.hasMacro) {
+    level = 1;
+  }
+
+  // Catalysts boost signal level by +1 (max 4)
+  if (f.hasCatalyst && level > 0) {
+    level = Math.min(4, level + 1);
+  }
+
+  return level;
 }
 
 // Comparable ISO instant for when the event became publicly knowable. Trade
