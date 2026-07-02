@@ -353,6 +353,47 @@ IMPORTANT: The ticker MUST be one of: ${tracked.map(t => t.ticker).join(", ")}`,
   }
 }
 
+// --- Decay Sweep ---
+
+// Signal levels only count events inside the signal-emitter's time window,
+// but a ticker's level is only recomputed when a message arrives for it. This
+// daily sweep re-enqueues every ticker so levels decay as events age out,
+// even for tickers with no new activity. Deliberately unfiltered by date:
+// fully-stale tickers are exactly the ones that need to decay.
+async function runDailyDecaySweep(): Promise<void> {
+  const sweepKey = `${SSM_PREFIX}/news-scanner/last-decay-sweep`;
+  const lastSweep = await getSSMParam(sweepKey);
+  const now = new Date();
+
+  if (lastSweep) {
+    const elapsed = now.getTime() - new Date(lastSweep).getTime();
+    if (elapsed < 24 * 60 * 60 * 1000) return;
+  }
+
+  const tickers = new Set<string>();
+  let lastKey: Record<string, unknown> | undefined;
+  do {
+    const result = await ddb.send(
+      new ScanCommand({
+        TableName: TABLE_NAME,
+        ProjectionExpression: "ticker",
+        ExclusiveStartKey: lastKey,
+      })
+    );
+    for (const item of result.Items ?? []) {
+      if (item.ticker !== "_META") tickers.add(item.ticker as string);
+    }
+    lastKey = result.LastEvaluatedKey;
+  } while (lastKey);
+
+  console.log(`Decay sweep: re-enqueueing ${tickers.size} ticker(s)`);
+  for (const ticker of tickers) {
+    await sendSignalGenMessage(ticker, { suppressEmail: true });
+  }
+
+  await putSSMParam(sweepKey, now.toISOString());
+}
+
 // --- Handler ---
 
 export async function handler(): Promise<void> {
@@ -519,6 +560,8 @@ export async function handler(): Promise<void> {
     // Update last seen to the newest article in this feed
     await putSSMParam(lastSeenKey, articles[0].guid);
   }
+
+  await runDailyDecaySweep();
 
   console.log(
     `Scan complete. New: ${totalNew}, Filtered: ${totalFiltered}, Analyzed: ${totalAnalyzed}, Catalysts checked: ${catalystAnalyzed}, Events created: ${eventsCreated}`
