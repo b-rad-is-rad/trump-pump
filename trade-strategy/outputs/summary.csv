@@ -1,0 +1,2 @@
+config,strategy_after_tax_return,qqq_after_tax_return,max_drawdown,annualized_turnover,total_tax,total_spread_cost,num_trades
+default,0.0236,0.0155,0.0630,11.12,118.05,49.43,53
