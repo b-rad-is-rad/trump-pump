@@ -501,9 +501,11 @@ def main() -> None:
     prices = load_prices(all_tickers)
 
     # 2025-06-16: first trading day after the June 2025 annual 278 file_date.
-    extended = Config(name="extended-2025", start="2025-06-16")
-    default = Config(name="default-2026")
-    configs = [extended, default]
+    # §9 sweep #1a: boost magnitude B, on both windows.
+    configs = []
+    for b in (0.5, 1.0, 1.5, 2.0):
+        configs.append(Config(name=f"ext2025-B{b}", start="2025-06-16", boost_b=b))
+        configs.append(Config(name=f"2026-B{b}", boost_b=b))
 
     results = []
     for cfg in configs:
@@ -516,7 +518,7 @@ def main() -> None:
             f"spread ${r.total_spread_cost:,.0f} | {len(r.trades)} trades"
         )
 
-    write_outputs(results, trades_config=extended.name)
+    write_outputs(results, trades_config="ext2025-B1.0")
     print(f"\nWrote {OUT_DIR}/summary.csv and trades.csv")
 
 

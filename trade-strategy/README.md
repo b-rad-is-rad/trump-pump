@@ -60,12 +60,20 @@ Data notes:
   just alertable new/upgrade moments — repeat events reset/stack the decay
   clock. `signal_moments.csv` remains the outcome-ledger replica.
 
-## Results (B=1.0, decay=90d linear, band=20%, tiered bases, 15% cap)
+## Results — boost sweep (decay=90d linear, band=20%, tiered bases, 15% cap)
 
-| config | window | strategy | QQQ | max DD | trades |
-|---|---|---|---|---|---|
-| extended-2025 | 2025-06-16 → 2026-07-03 | +54.22% | +29.74% | 14.0% | 147 |
-| default-2026 | 2026-05-08 → 2026-07-03 | **+1.87%** | +1.55% | 8.9% | 65 |
+| B | ext-2025 (QQQ +29.74%) | 2026 (QQQ +1.55%) |
+|---|---|---|
+| 0.5 | +53.60% | +1.49% |
+| 1.0 | +54.22% | **+1.87%** |
+| 1.5 | +58.68% | +1.49% |
+| 2.0 | +60.97% | +1.29% |
+
+On the extended window, bigger B is monotonically better (and drawdown falls) —
+that is the selection-bias amplifier at work, not evidence: the boosted names
+are the hindsight winners (INTC, MU), so leaning harder into them always
+"wins". On the honest 2026 window the curve humps at B=1.0 and decays, but the
+spread (±0.4pp over ~2 months, ~60 trades) is noise-level.
 
 Both after tax and costs. **Treat the extended-2025 number as an upper bound,
 not evidence**: nearly all of the outperformance comes from INTC (bought at
