@@ -28,7 +28,10 @@ def main() -> None:
     os.makedirs(PRICES_DIR, exist_ok=True)
 
     by_ticker = merge_events(
-        load_events(os.path.join(DATA_DIR, "events_raw.csv")),
+        merge_events(
+            load_events(os.path.join(DATA_DIR, "events_raw.csv")),
+            load_events(os.path.join(DATA_DIR, "manual_events.csv")),
+        ),
         load_annual_holdings(os.path.join(DATA_DIR, "annual_holdings.csv")),
     )
     tickers = sorted(candidate_tickers(by_ticker) | set(BENCHMARKS))

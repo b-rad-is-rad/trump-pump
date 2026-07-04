@@ -124,19 +124,22 @@ def load_prices(tickers: set[str]) -> dict[str, pd.DataFrame]:
     return prices
 
 
-def load_moments() -> list[SignalMoment]:
-    moments = []
-    with open(os.path.join(DATA_DIR, "signal_moments.csv"), newline="") as f:
+def load_boost_events() -> list[SignalMoment]:
+    """Boost-layer inputs (spec §3): every qualifying event on a live-signal
+    ticker, so repeat events reset/stack the decay clock. Built by
+    build_signals.py; kind is unused here."""
+    events = []
+    with open(os.path.join(DATA_DIR, "boost_events.csv"), newline="") as f:
         for row in csv.DictReader(f):
-            moments.append(
+            events.append(
                 SignalMoment(
                     ticker=row["ticker"],
                     emitted_at=row["emitted_at"],
                     level=int(row["level"]),
-                    kind=row["kind"],
+                    kind="event",
                 )
             )
-    return moments
+    return events
 
 
 # --- Spread classes (§7 / §12) ---
@@ -485,11 +488,15 @@ def write_outputs(results: list[Result], trades_config: str) -> None:
 def main() -> None:
     # Annual 278 holdings seed the universe/net-position math but never the
     # signal-moment archive (a holdings snapshot is not an alertable event).
+    # Manual events are reconstructed 2025 news events (see build_signals.py).
     by_ticker = merge_events(
-        load_events(os.path.join(DATA_DIR, "events_raw.csv")),
+        merge_events(
+            load_events(os.path.join(DATA_DIR, "events_raw.csv")),
+            load_events(os.path.join(DATA_DIR, "manual_events.csv")),
+        ),
         load_annual_holdings(os.path.join(DATA_DIR, "annual_holdings.csv")),
     )
-    moments = load_moments()
+    moments = load_boost_events()
     all_tickers = set(by_ticker) | {"QQQ", "SPY"}
     prices = load_prices(all_tickers)
 

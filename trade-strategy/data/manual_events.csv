@@ -1,0 +1,6 @@
+ticker,sort_key,event_type,event_date,file_date,posted_at,amount_range_min,amount_range_max,description
+BA,endorsement#2025-05-14,endorsement,2025-05-14,,,,,Trump announces Boeing's largest-ever widebody order (Qatar Airways 160 jets) during Gulf trip
+MU,endorsement#2025-06-12,endorsement,2025-06-12,,,,,White House: Trump secures Micron $200B US memory manufacturing expansion
+BX,catalyst#2025-07-15,catalyst,2025-07-15,,,,,Blackstone $25B PA data-center/energy investment announced at Trump's Pittsburgh Energy & Innovation Summit
+NVDA,catalyst#2025-08-11,catalyst,2025-08-11,,,,,Trump grants H20 China export licenses under 15% revenue-share deal after meeting Jensen Huang
+INTC,endorsement#2025-08-22,endorsement,2025-08-22,,,,,US government takes 10% Intel stake; Trump announces deal after meeting CEO Lip-Bu Tan
