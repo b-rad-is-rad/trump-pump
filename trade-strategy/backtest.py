@@ -501,11 +501,11 @@ def main() -> None:
     prices = load_prices(all_tickers)
 
     # 2025-06-16: first trading day after the June 2025 annual 278 file_date.
-    # §9 sweep #1a: boost magnitude B, on both windows.
+    # §9 sweep #1b: decay window, on both windows (B fixed at 1.0).
     configs = []
-    for b in (0.5, 1.0, 1.5, 2.0):
-        configs.append(Config(name=f"ext2025-B{b}", start="2025-06-16", boost_b=b))
-        configs.append(Config(name=f"2026-B{b}", boost_b=b))
+    for d in (30, 60, 90, 120):
+        configs.append(Config(name=f"ext2025-D{d}", start="2025-06-16", decay_days=d))
+        configs.append(Config(name=f"2026-D{d}", decay_days=d))
 
     results = []
     for cfg in configs:
@@ -518,7 +518,7 @@ def main() -> None:
             f"spread ${r.total_spread_cost:,.0f} | {len(r.trades)} trades"
         )
 
-    write_outputs(results, trades_config="ext2025-B1.0")
+    write_outputs(results, trades_config="ext2025-D90")
     print(f"\nWrote {OUT_DIR}/summary.csv and trades.csv")
 
 

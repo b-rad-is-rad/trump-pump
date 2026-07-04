@@ -75,6 +75,19 @@ are the hindsight winners (INTC, MU), so leaning harder into them always
 "wins". On the honest 2026 window the curve humps at B=1.0 and decays, but the
 spread (±0.4pp over ~2 months, ~60 trades) is noise-level.
 
+Decay sweep (B=1.0):
+
+| DECAY_DAYS | ext-2025 | 2026 |
+|---|---|---|
+| 30 | +53.89% | +1.58% |
+| 60 | +53.16% | +1.32% |
+| 90 | +54.22% | **+1.87%** |
+| 120 | +57.88% | +1.80% |
+
+Same story: the extended window prefers longer decay (hold the hindsight
+winners longer), the 2026 window mildly favors 90–120 but the spread is noise.
+Neither sweep moves the defaults (B=1.0, decay=90).
+
 Both after tax and costs. **Treat the extended-2025 number as an upper bound,
 not evidence**: nearly all of the outperformance comes from INTC (bought at
 ~$25 on the Aug 2025 gov-stake endorsement, ~5x by May 2026) and MU ($119 →
