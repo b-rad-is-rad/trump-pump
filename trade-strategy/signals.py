@@ -25,6 +25,7 @@ class Event:
     posted_at: str | None = None
     amount_range_min: float = 0.0
     amount_range_max: float = 0.0
+    description: str | None = None
 
 
 def _parse_iso_ms(s: str) -> int:
@@ -175,6 +176,7 @@ def load_events(csv_path: str) -> dict[str, list[Event]]:
                 posted_at=row["posted_at"] or None,
                 amount_range_min=float(row["amount_range_min"] or 0),
                 amount_range_max=float(row["amount_range_max"] or 0),
+                description=row.get("description") or None,
             )
             by_ticker.setdefault(e.ticker, []).append(e)
     return by_ticker

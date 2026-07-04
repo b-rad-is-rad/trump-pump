@@ -29,7 +29,12 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 
 from signals import Event, SignalMoment, load_events
-from universe import universe_asof
+from universe import (
+    excluded_tickers,
+    load_annual_holdings,
+    merge_events,
+    universe_asof,
+)
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 PRICES_DIR = os.path.join(DATA_DIR, "prices")
@@ -230,6 +235,7 @@ def run_backtest(
 ) -> Result:
     start = date.fromisoformat(cfg.start)
     end = date.fromisoformat(cfg.end)
+    excluded = excluded_tickers(by_ticker)
 
     calendar = [
         d.date()
@@ -366,7 +372,7 @@ def run_backtest(
 
         # --- 4. Compute targets at close; queue orders for tomorrow's open ---
         as_of_ms = end_of_day_ms(today)
-        scores = universe_asof(by_ticker, as_of_ms, tiered=cfg.tiered)
+        scores = universe_asof(by_ticker, as_of_ms, tiered=cfg.tiered, excluded=excluded)
         loss_dates = {
             t: [d for d, _ in sales] for t, sales in recent_loss_sales.items()
         }
@@ -477,13 +483,20 @@ def write_outputs(results: list[Result], trades_config: str) -> None:
 
 
 def main() -> None:
-    by_ticker = load_events(os.path.join(DATA_DIR, "events_raw.csv"))
+    # Annual 278 holdings seed the universe/net-position math but never the
+    # signal-moment archive (a holdings snapshot is not an alertable event).
+    by_ticker = merge_events(
+        load_events(os.path.join(DATA_DIR, "events_raw.csv")),
+        load_annual_holdings(os.path.join(DATA_DIR, "annual_holdings.csv")),
+    )
     moments = load_moments()
     all_tickers = set(by_ticker) | {"QQQ", "SPY"}
     prices = load_prices(all_tickers)
 
-    default = Config()
-    configs = [default]
+    # 2025-06-16: first trading day after the June 2025 annual 278 file_date.
+    extended = Config(name="extended-2025", start="2025-06-16")
+    default = Config(name="default-2026")
+    configs = [extended, default]
 
     results = []
     for cfg in configs:
@@ -496,7 +509,7 @@ def main() -> None:
             f"spread ${r.total_spread_cost:,.0f} | {len(r.trades)} trades"
         )
 
-    write_outputs(results, trades_config=default.name)
+    write_outputs(results, trades_config=extended.name)
     print(f"\nWrote {OUT_DIR}/summary.csv and trades.csv")
 
 

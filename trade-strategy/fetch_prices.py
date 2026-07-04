@@ -14,7 +14,7 @@ import sys
 import yfinance as yf
 
 from signals import load_events
-from universe import candidate_tickers
+from universe import candidate_tickers, load_annual_holdings, merge_events
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 PRICES_DIR = os.path.join(DATA_DIR, "prices")
@@ -27,7 +27,10 @@ def main() -> None:
     refresh = "--refresh" in sys.argv
     os.makedirs(PRICES_DIR, exist_ok=True)
 
-    by_ticker = load_events(os.path.join(DATA_DIR, "events_raw.csv"))
+    by_ticker = merge_events(
+        load_events(os.path.join(DATA_DIR, "events_raw.csv")),
+        load_annual_holdings(os.path.join(DATA_DIR, "annual_holdings.csv")),
+    )
     tickers = sorted(candidate_tickers(by_ticker) | set(BENCHMARKS))
     print(f"{len(tickers)} candidate tickers")
 

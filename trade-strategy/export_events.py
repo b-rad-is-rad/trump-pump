@@ -25,6 +25,7 @@ FIELDS = [
     "posted_at",
     "amount_range_min",
     "amount_range_max",
+    "description",
 ]
 
 
@@ -49,6 +50,7 @@ def main() -> None:
                     "posted_at": details.get("posted_at"),
                     "amount_range_min": details.get("amount_range_min"),
                     "amount_range_max": details.get("amount_range_max"),
+                    "description": details.get("description"),
                 }
             )
         if "LastEvaluatedKey" not in resp:

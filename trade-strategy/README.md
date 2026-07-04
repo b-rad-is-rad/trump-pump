@@ -35,25 +35,31 @@ trade disclosures only became publicly knowable from **2026-05-08** (first
 so any result is directional at best and the §9 parameter sweep would be
 overfitting noise. Re-run as history accumulates.
 
-Known data-quality issues found while building (upstream, in the events
-table — the backtest consumes the archive as-is):
+All 13 pre-May-2026 Trump 278-Ts on OGE (Aug 2025 – Apr 2026) were
+bulk-processed on 2026-07-04 and contain **zero stock trades ≥ $100K** —
+they're munis/corporate bonds/T-bills. The 2026-05-08 boundary is a fact about
+the disclosures, not a pipeline gap. The June 2025 **annual** 278 does list a
+small stock book; it seeds the universe from 2025-06-14 via
+`data/annual_holdings.csv` (universe/net-position math only, never signal
+moments).
 
-- The 2026-02-02 Kura Sushi purchase ($1M–$5M) is tickered **KURA** (Kura
-  Oncology) instead of **KRUS** — the model portfolio buys the wrong company.
-- A 2026-07-01 "endorsement" event is tagged on **SPY**, which pulls the index
-  ETF into the universe as an endorsement-only name.
+Data notes:
+
+- The KURA/KRUS mis-ticker found in v1 was fixed upstream in DynamoDB on
+  2026-07-04; current `events_raw.csv` reflects the fix.
+- Universe exclusions (spec §1): ETFs/funds, DJT, OBDC.
 - Many net positions tie at the same bracket midpoint (e.g. exactly $3.0M), so
   the top-20 cutoff among ties falls back to alphabetical order.
 
-## Initial result (default config, 2026-05-08 → 2026-07-03)
+## Results (B=1.0, decay=90d linear, band=20%, tiered bases, 15% cap)
 
-B=1.0, decay=90d linear, band=20%, tiered bases, 15% cap:
+| config | window | strategy | QQQ | max DD | trades |
+|---|---|---|---|---|---|
+| extended-2025 | 2025-06-16 → 2026-07-03 | +28.76% | **+29.74%** | 14.5% | 109 |
+| default-2026 | 2026-05-08 → 2026-07-03 | **+1.75%** | +1.55% | 8.6% | 56 |
 
-| | after-tax return |
-|---|---|
-| Strategy | **+2.36%** |
-| QQQ buy-and-hold | +1.55% |
-
-Max drawdown 6.3%, 53 trades, $118 tax, $49 spread cost. Beats the benchmark
-over the window, but two months of history is far too short to conclude
-anything — see §14: proceed to sweeps only as more event history accrues.
+Both after tax and costs. The extended window is mostly a static-basket test —
+the annual-278 names held equal-weight until the May 2026 disclosures land,
+with almost no boost-layer activity in 2025 (5 seeded news events) — and it
+slightly **loses** to QQQ. The short 2026 window (real event flow) edges QQQ.
+Neither window is long enough to conclude anything; see §14 on sweeps.

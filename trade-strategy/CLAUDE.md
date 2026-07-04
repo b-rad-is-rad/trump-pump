@@ -4,9 +4,14 @@ Rules-based model portfolio for trump-pump.lol. Event-driven weighting over a un
 
 ## 1. Universe Construction
 
-- **Held names:** Trump's top ~20 stock holdings by disclosed size, sourced from federal financial disclosures.
+- **Held names:** Trump's top ~20 stock holdings by disclosed size, sourced from federal financial disclosures (278-T transactions and annual 278 holdings schedules).
 - **Endorsement-only names:** Tickers Trump has publicly endorsed but is not known to hold (e.g., $C at time of endorsement). These enter the universe with a synthetic base score (see §2).
 - Universe membership changes only when a new disclosure drops or a new endorsement occurs. Mechanical rule, no discretion.
+- **Exclusions (settled July 2026):**
+  - **ETFs and index/bond funds** — money parked in SPY/VOO/etc. carries no stock-selection signal.
+  - **DJT** — his own company; ownership, not a trade signal, and it would dwarf the tiers.
+  - **OBDC** (Blue Owl Capital Corp BDC) — credit vehicle, same reasoning as funds.
+  - Fund detection is description-based (ETF/iShares/SPDR/Vanguard/Invesco/Select Sector) plus a hand-maintained ticker list; extend the list as new fund names enter disclosures.
 
 ## 2. Base Weights (Tiered Scores)
 
