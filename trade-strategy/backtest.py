@@ -501,11 +501,21 @@ def main() -> None:
     prices = load_prices(all_tickers)
 
     # 2025-06-16: first trading day after the June 2025 annual 278 file_date.
-    # §9 sweep #1b: decay window, on both windows (B fixed at 1.0).
+    # §9 sweep #2: flat B vs level-scaled B. Scale makes B_eff = 0.5/1.0/1.5/2.0
+    # for L1-L4; stack cap raised to 2.0 so a lone L4 boost isn't clipped.
+    level_scale = {1: 0.5, 2: 1.0, 3: 1.5, 4: 2.0}
     configs = []
-    for d in (30, 60, 90, 120):
-        configs.append(Config(name=f"ext2025-D{d}", start="2025-06-16", decay_days=d))
-        configs.append(Config(name=f"2026-D{d}", decay_days=d))
+    for start, tag in (("2025-06-16", "ext2025"), (None, "2026")):
+        kw = {"start": start} if start else {}
+        configs.append(Config(name=f"{tag}-Bflat", **kw))
+        configs.append(
+            Config(
+                name=f"{tag}-Blevel",
+                level_b_scale=level_scale,
+                stack_cap_mult=2.0,
+                **kw,
+            )
+        )
 
     results = []
     for cfg in configs:
@@ -518,7 +528,7 @@ def main() -> None:
             f"spread ${r.total_spread_cost:,.0f} | {len(r.trades)} trades"
         )
 
-    write_outputs(results, trades_config="ext2025-D90")
+    write_outputs(results, trades_config="ext2025-Blevel")
     print(f"\nWrote {OUT_DIR}/summary.csv and trades.csv")
 
 

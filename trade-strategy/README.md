@@ -88,6 +88,19 @@ Same story: the extended window prefers longer decay (hold the hindsight
 winners longer), the 2026 window mildly favors 90–120 but the spread is noise.
 Neither sweep moves the defaults (B=1.0, decay=90).
 
+Flat vs level-scaled B (B_eff = 0.5/1.0/1.5/2.0 for L1–L4, stack cap 2.0):
+
+| variant | ext-2025 | 2026 |
+|---|---|---|
+| flat B=1.0 | +54.22% | +1.87% |
+| level-scaled | +55.07% | **+2.44%** |
+
+Level-scaling is the first lever that helps on the *honest* window — best 2026
+result so far, with fewer trades and lower turnover. Mechanically it
+downweights the noisy L1s (single filings) and leans into L2+ convergence
+names, which matches the product thesis. Still a two-month sample; promising,
+not proven.
+
 Both after tax and costs. **Treat the extended-2025 number as an upper bound,
 not evidence**: nearly all of the outperformance comes from INTC (bought at
 ~$25 on the Aug 2025 gov-stake endorsement, ~5x by May 2026) and MU ($119 →
