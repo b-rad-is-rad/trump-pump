@@ -61,6 +61,8 @@ class Config:
     # §2 / §4
     tiered: bool = True
     max_weight: float | None = 0.15
+    # option B (§1): fresh >=$1M purchase disclosure grants universe entry
+    recent_buy_entry: bool = False
 
     # §5 / §6
     band: float = 0.20
@@ -376,7 +378,13 @@ def run_backtest(
 
         # --- 4. Compute targets at close; queue orders for tomorrow's open ---
         as_of_ms = end_of_day_ms(today)
-        scores = universe_asof(by_ticker, as_of_ms, tiered=cfg.tiered, excluded=excluded)
+        scores = universe_asof(
+            by_ticker,
+            as_of_ms,
+            tiered=cfg.tiered,
+            excluded=excluded,
+            recent_buy_entry=cfg.recent_buy_entry,
+        )
         loss_dates = {
             t: [d for d, _ in sales] for t, sales in recent_loss_sales.items()
         }
@@ -505,24 +513,47 @@ def main() -> None:
     all_tickers = set(by_ticker) | {"QQQ", "SPY"}
     prices = load_prices(all_tickers)
 
-    # Stack semantics probe (level-scaled arm, center point B=1.0/D90/tiered):
-    # reset mode (most recent event only — no double count, level carries
-    # convergence) vs stacked at caps 1.0/1.5/2.0/3.0/uncapped.
+    # §9 matrix: 24 permutations x {flat, level-scaled} x both windows.
+    # Set RECENT_BUY_ENTRY=1 to enable the option-B universe rule on all
+    # configs (fresh >=$1M purchase disclosure grants universe entry).
+    recent_buy = os.environ.get("RECENT_BUY_ENTRY") == "1"
     level_scale = {1: 0.5, 2: 1.0, 3: 1.5, 4: 2.0}
 
-    variants: list[tuple[str, dict]] = [("reset", {"stack_mode": "reset"})]
-    for cap in (1.0, 1.5, 2.0, 3.0, 99.0):
-        tag = "capnone" if cap == 99.0 else f"cap{cap}"
-        variants.append((tag, {"stack_cap_mult": cap}))
+    perms: list[tuple[str, dict]] = []
+    for b in (0.5, 1.0, 1.5):
+        for d in (60, 90, 120):
+            for tiered in (True, False):
+                perms.append(
+                    (
+                        f"B{b}-D{d}-{'tier' if tiered else 'eq'}",
+                        {"boost_b": b, "decay_days": d, "tiered": tiered},
+                    )
+                )
+    for cap, cap_tag in ((0.10, "C10"), (None, "Cnone")):
+        for tiered in (True, False):
+            perms.append(
+                (
+                    f"B1.0-D90-{'tier' if tiered else 'eq'}-{cap_tag}",
+                    {"max_weight": cap, "tiered": tiered},
+                )
+            )
+    for band in (0.15, 0.25):
+        perms.append((f"B1.0-D90-tier-BND{int(band * 100)}", {"band": band}))
 
     configs = []
     for window_tag, start in (("2026", None), ("ext", "2025-06-16")):
-        for tag, kw in variants:
-            base = dict(kw)
+        for tag, kw in perms:
+            base = dict(kw, recent_buy_entry=recent_buy)
             if start:
                 base["start"] = start
+            configs.append(Config(name=f"{window_tag}-{tag}-flat", **base))
             configs.append(
-                Config(name=f"{window_tag}-{tag}", level_b_scale=level_scale, **base)
+                Config(
+                    name=f"{window_tag}-{tag}-lvl",
+                    level_b_scale=level_scale,
+                    stack_cap_mult=2.0,
+                    **base,
+                )
             )
 
     results = []
@@ -532,11 +563,25 @@ def main() -> None:
         print(
             f"{cfg.name}: strategy {r.strategy_return:+.2%} | QQQ "
             f"{r.benchmark_return:+.2%} | SPY {r.spy_return:+.2%} | "
-            f"maxDD {r.max_drawdown:.2%} | {len(r.trades)} trades"
+            f"{len(r.trades)} trades"
         )
 
-    write_outputs(results, trades_config="2026-cap2.0")
-    print(f"\nWrote {OUT_DIR}/summary.csv and trades.csv")
+    # Paired readout: level-scaled minus flat, per window.
+    by_name = {r.config.name: r for r in results}
+    for window_tag in ("2026", "ext"):
+        deltas = [
+            by_name[f"{window_tag}-{tag}-lvl"].strategy_return
+            - by_name[f"{window_tag}-{tag}-flat"].strategy_return
+            for tag, _ in perms
+        ]
+        wins = sum(1 for d in deltas if d > 0)
+        print(
+            f"\n{window_tag}: level-scaled beats flat in {wins}/{len(deltas)} "
+            f"perms | mean delta {sum(deltas) / len(deltas):+.2%}"
+        )
+
+    write_outputs(results, trades_config="2026-B1.0-D90-tier-lvl")
+    print(f"\nWrote {OUT_DIR}/summary.csv and trades.csv (recent_buy_entry={recent_buy})")
 
 
 if __name__ == "__main__":

@@ -47,6 +47,13 @@ MIN_HOLDING = 250_000
 
 MAX_HELD_NAMES = 20
 
+# Option B (spec §1 extension, under test): a fresh purchase disclosure in the
+# $1M+ brackets grants universe entry at the synthetic base — mirroring the
+# endorsement-only rule — while the disclosure is recent, provided his recent
+# net flow in the name is positive (buying while net-dumping doesn't qualify).
+RECENT_BUY_DAYS = 90
+RECENT_BUY_MIN = 1_000_000  # bracket lower bound of a single purchase
+
 
 def base_score(net: float, tiered: bool) -> int:
     if not tiered:
@@ -83,6 +90,7 @@ def universe_asof(
     tiered: bool = True,
     max_held: int = MAX_HELD_NAMES,
     excluded: set[str] | None = None,
+    recent_buy_entry: bool = False,
 ) -> dict[str, int]:
     """Ticker -> base score for the universe at as_of_ms.
 
@@ -117,6 +125,30 @@ def universe_asof(
         ):
             scores[ticker] = ENDORSEMENT_ONLY_SCORE if tiered else EQUAL_WEIGHT_SCORE
 
+    if recent_buy_entry:
+        synth = ENDORSEMENT_ONLY_SCORE if tiered else EQUAL_WEIGHT_SCORE
+        cutoff = as_of_ms - RECENT_BUY_DAYS * 24 * 60 * 60 * 1000
+        for ticker, events in by_ticker.items():
+            if ticker in scores or ticker in excluded:
+                continue
+            recent_net = 0.0
+            big_buy = False
+            for e in events:
+                if e.event_type not in ("stock_purchase", "stock_sell"):
+                    continue
+                instant = event_instant_ms(e)
+                if not (cutoff <= instant <= as_of_ms):
+                    continue
+                mid = (e.amount_range_min + e.amount_range_max) / 2
+                if e.event_type == "stock_purchase":
+                    recent_net += mid
+                    if e.amount_range_min >= RECENT_BUY_MIN:
+                        big_buy = True
+                else:
+                    recent_net -= mid
+            if big_buy and recent_net > 0:
+                scores[ticker] = synth
+
     return scores
 
 
@@ -134,7 +166,10 @@ def candidate_tickers(by_ticker: dict[str, list[Event]]) -> set[str]:
     )
     candidates: set[str] = set()
     for ms in instants:
-        candidates.update(universe_asof(by_ticker, ms, excluded=excluded).keys())
+        # recent_buy_entry=True yields the superset (option B may be on)
+        candidates.update(
+            universe_asof(by_ticker, ms, excluded=excluded, recent_buy_entry=True).keys()
+        )
     return candidates
 
 
