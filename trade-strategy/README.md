@@ -138,3 +138,25 @@ principled (verified Trump policy actions on universe names), but curating
 scanner would also have tagged events on names that went nowhere. The 2026
 window (real scanner flow) edging QQQ is the honest signal so far. Neither
 window supports parameter sweeps yet; see §14.
+
+## Live trading (phase 1)
+
+`live.py` turns the chosen strategy (tiered bases, level-scaled B 0.5/1/1.5/2,
+reset stacking, B=1.0, decay=90, 15% cap, 20% band) into daily order tickets.
+Reads events live from DynamoDB (needs AWS creds); positions come from the
+local fills ledger (`live/`, gitignored — always log real fills).
+
+```bash
+.venv/bin/python live.py daily      # evening: band sweep -> next-open ticket
+.venv/bin/python live.py event MU   # intraday news event: buy-from-cash ticket
+.venv/bin/python live.py fill MU buy 0.7498 975.56   # log a Robinhood fill
+.venv/bin/python live.py status     # book vs targets
+```
+
+Routine: run `daily` after each close and execute the ticket at the next open
+with limit orders near the midpoint. When a signal Pushover lands intraday on
+a news event (endorsement/visit/catalyst — not filings), run `event TICKER`
+and buy with the marketable limit it prints; the evening sweep reconciles.
+Cash is tracked from fills against `starting_cash` in `live/settings.json`
+(default $20,000) — bump it when adding capital. Phase 2 (Lambda + Pushover
+tickets + shadow sim) is specced in PR #51 discussion.
