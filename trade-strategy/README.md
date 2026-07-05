@@ -121,12 +121,13 @@ changes.
 | 1/2/4/8 (exp) | **+3.49%** | **+57.17%** | 9.5% |
 
 Steeper level tilt wins monotonically on both windows — the same "trust
-stronger signal more" direction every other decisive test pointed. Caveats:
-the exp edge rides on a handful of L3/L4 convergence names (BA, MU, DELL), so
-it's increasingly a concentrated bet; the 15% cap binds on L4 names under
-exp, so anything steeper than 1/2/4/8 would be indistinguishable; drawdown
-creeps up with steepness. Working default going forward: exponential scale,
-with the 15% cap doing the risk containment.
+stronger signal more" direction every other decisive test pointed. But the
+exp edge rides on a handful of L3/L4 convergence names (BA, MU, DELL) — an
+increasingly concentrated bet on n≈3 events — the 15% cap binds on L4 names
+under exp, and drawdown creeps with steepness. **Working default stays the
+original 0.5/1/1.5/2 scale**: the steeper shapes are in-sample winners on too
+few convergence events to trust; revisit the shape once more L3/L4 history
+accrues out-of-sample.
 
 Both after tax and costs. **Treat the extended-2025 number as an upper bound,
 not evidence**: nearly all of the outperformance comes from INTC (bought at
