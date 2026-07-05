@@ -103,6 +103,7 @@ class Result:
     config: Config
     strategy_return: float
     benchmark_return: float
+    spy_return: float
     max_drawdown: float
     turnover: float
     total_tax: float
@@ -423,16 +424,18 @@ def run_backtest(
     strategy_final = final_equity - final_tax
     strategy_return = strategy_final / cfg.initial_capital - 1
 
-    # --- Benchmark: buy-and-hold, taxed at exit ---
-    bench_open = px(cfg.benchmark, calendar[0], "Open")
-    bench_close = last_close(cfg.benchmark, last_day)
-    half_spread = cfg.spread_liquid_bps * BPS
-    bench_entry = bench_open * (1 + half_spread)
-    bench_exit = bench_close * (1 - half_spread)
-    bench_gross = cfg.initial_capital * bench_exit / bench_entry
-    bench_gain = bench_gross - cfg.initial_capital
-    bench_final = bench_gross - max(0.0, bench_gain) * cfg.qqq_tax_rate
-    benchmark_return = bench_final / cfg.initial_capital - 1
+    # --- Benchmarks: buy-and-hold, taxed long-term at exit ---
+    def buy_and_hold_return(symbol: str) -> float:
+        entry = px(symbol, calendar[0], "Open")
+        exit_ = last_close(symbol, last_day)
+        half_spread = cfg.spread_liquid_bps * BPS
+        gross = cfg.initial_capital * (exit_ * (1 - half_spread)) / (entry * (1 + half_spread))
+        gain = gross - cfg.initial_capital
+        final = gross - max(0.0, gain) * cfg.qqq_tax_rate
+        return final / cfg.initial_capital - 1
+
+    benchmark_return = buy_and_hold_return(cfg.benchmark)
+    spy_return = buy_and_hold_return("SPY")
 
     # --- Risk metrics ---
     peak, max_dd = equity_curve[0], 0.0
@@ -447,6 +450,7 @@ def run_backtest(
         config=cfg,
         strategy_return=strategy_return,
         benchmark_return=benchmark_return,
+        spy_return=spy_return,
         max_drawdown=max_dd,
         turnover=turnover,
         total_tax=total_tax,
@@ -465,13 +469,14 @@ def write_outputs(results: list[Result], trades_config: str) -> None:
         w = csv.writer(f)
         w.writerow(
             ["config", "strategy_after_tax_return", "qqq_after_tax_return",
-             "max_drawdown", "annualized_turnover", "total_tax", "total_spread_cost", "num_trades"]
+             "spy_after_tax_return", "max_drawdown", "annualized_turnover",
+             "total_tax", "total_spread_cost", "num_trades"]
         )
         for r in results:
             w.writerow(
                 [r.config.name, f"{r.strategy_return:.4f}", f"{r.benchmark_return:.4f}",
-                 f"{r.max_drawdown:.4f}", f"{r.turnover:.2f}", f"{r.total_tax:.2f}",
-                 f"{r.total_spread_cost:.2f}", len(r.trades)]
+                 f"{r.spy_return:.4f}", f"{r.max_drawdown:.4f}", f"{r.turnover:.2f}",
+                 f"{r.total_tax:.2f}", f"{r.total_spread_cost:.2f}", len(r.trades)]
             )
 
     chosen = next(r for r in results if r.config.name == trades_config)
