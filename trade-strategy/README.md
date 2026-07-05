@@ -60,46 +60,34 @@ Data notes:
   just alertable new/upgrade moments — repeat events reset/stack the decay
   clock. `signal_moments.csv` remains the outcome-ledger replica.
 
-## Results — boost sweep (decay=90d linear, band=20%, tiered bases, 15% cap)
+## Results — §9 matrix (48 configs/window: 24 perms × flat vs level-scaled B)
 
-| B | ext-2025 (QQQ +29.74%) | 2026 (QQQ +1.55%) |
-|---|---|---|
-| 0.5 | +53.60% | +1.49% |
-| 1.0 | +54.22% | **+1.87%** |
-| 1.5 | +58.68% | +1.49% |
-| 2.0 | +60.97% | +1.29% |
+24 permutations = 18-point factorial (B ∈ {0.5, 1.0, 1.5} × decay ∈ {60, 90,
+120} × tiered/equal bases) + cap probes (10%/none) and band probes (15%/25%)
+at the center point. Each run flat and level-scaled (B_eff = 0.5/1.0/1.5/2.0
+for L1–L4, stack cap 2.0). Full grid in `outputs/summary.csv`.
 
-On the extended window, bigger B is monotonically better (and drawdown falls) —
-that is the selection-bias amplifier at work, not evidence: the boosted names
-are the hindsight winners (INTC, MU), so leaning harder into them always
-"wins". On the honest 2026 window the curve humps at B=1.0 and decays, but the
-spread (±0.4pp over ~2 months, ~60 trades) is noise-level.
+**2026 window (honest, QQQ +1.55%) main effects:**
 
-Decay sweep (B=1.0):
+| lever | effect |
+|---|---|
+| **level-scaled vs flat** | **+0.91pp mean, wins 24/24 perms** (min +0.31, max +1.89) |
+| **tiered vs equal bases** | **+1.05pp mean** |
+| B (0.5/1.0/1.5) | humps at 1.0, ±0.3pp — noise |
+| decay (60/90/120) | within 0.13pp — nothing |
+| cap (10%/15%/none) | identical to 2 decimals — cap never binds at ~25 names |
+| band (15/20/25%) | 25% slightly best, n too small to mean anything |
 
-| DECAY_DAYS | ext-2025 | 2026 |
-|---|---|---|
-| 30 | +53.89% | +1.58% |
-| 60 | +53.16% | +1.32% |
-| 90 | +54.22% | **+1.87%** |
-| 120 | +57.88% | +1.80% |
+Best 2026 config: B1.0-D60-tier-lvl at **+3.19%**; 26/48 configs beat QQQ
+(level arm 17/24, flat arm 9/24). On the extended window level-scaling is a
+wash (16/24, mean +0.25pp) — reassuring, since the curated 2025 events are
+all L1s and get downweighted; the ext window's favorite remains "maximum
+leverage on the hindsight winners", which is the bias amplifier, not signal.
 
-Same story: the extended window prefers longer decay (hold the hindsight
-winners longer), the 2026 window mildly favors 90–120 but the spread is noise.
-Neither sweep moves the defaults (B=1.0, decay=90).
-
-Flat vs level-scaled B (B_eff = 0.5/1.0/1.5/2.0 for L1–L4, stack cap 2.0):
-
-| variant | ext-2025 | 2026 |
-|---|---|---|
-| flat B=1.0 | +54.22% | +1.87% |
-| level-scaled | +55.07% | **+2.44%** |
-
-Level-scaling is the first lever that helps on the *honest* window — best 2026
-result so far, with fewer trades and lower turnover. Mechanically it
-downweights the noisy L1s (single filings) and leans into L2+ convergence
-names, which matches the product thesis. Still a two-month sample; promising,
-not proven.
+**Takeaway:** the two levers that matter both encode "trust stronger
+disclosure-derived signal more" (level-scaled boosts, tiered bases). The
+magnitude/timing knobs (B, decay, cap, band) are noise at this sample size.
+Defaults going forward: tiered bases + level-scaled B, B=1.0, decay=90.
 
 Both after tax and costs. **Treat the extended-2025 number as an upper bound,
 not evidence**: nearly all of the outperformance comes from INTC (bought at

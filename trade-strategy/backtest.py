@@ -500,22 +500,47 @@ def main() -> None:
     all_tickers = set(by_ticker) | {"QQQ", "SPY"}
     prices = load_prices(all_tickers)
 
-    # 2025-06-16: first trading day after the June 2025 annual 278 file_date.
-    # §9 sweep #2: flat B vs level-scaled B. Scale makes B_eff = 0.5/1.0/1.5/2.0
-    # for L1-L4; stack cap raised to 2.0 so a lone L4 boost isn't clipped.
+    # §9 matrix: 24 permutations x {flat, level-scaled} x both windows.
+    # 18-point factorial over B x decay x bases, plus one-at-a-time probes for
+    # cap and band at the center point (B=1.0, D=90, tiered).
     level_scale = {1: 0.5, 2: 1.0, 3: 1.5, 4: 2.0}
-    configs = []
-    for start, tag in (("2025-06-16", "ext2025"), (None, "2026")):
-        kw = {"start": start} if start else {}
-        configs.append(Config(name=f"{tag}-Bflat", **kw))
-        configs.append(
-            Config(
-                name=f"{tag}-Blevel",
-                level_b_scale=level_scale,
-                stack_cap_mult=2.0,
-                **kw,
+
+    perms: list[tuple[str, dict]] = []
+    for b in (0.5, 1.0, 1.5):
+        for d in (60, 90, 120):
+            for tiered in (True, False):
+                perms.append(
+                    (
+                        f"B{b}-D{d}-{'tier' if tiered else 'eq'}",
+                        {"boost_b": b, "decay_days": d, "tiered": tiered},
+                    )
+                )
+    for cap, cap_tag in ((0.10, "C10"), (None, "Cnone")):
+        for tiered in (True, False):
+            perms.append(
+                (
+                    f"B1.0-D90-{'tier' if tiered else 'eq'}-{cap_tag}",
+                    {"max_weight": cap, "tiered": tiered},
+                )
             )
-        )
+    for band in (0.15, 0.25):
+        perms.append((f"B1.0-D90-tier-BND{int(band * 100)}", {"band": band}))
+
+    configs = []
+    for window_tag, start in (("2026", None), ("ext", "2025-06-16")):
+        for tag, kw in perms:
+            base = dict(kw)
+            if start:
+                base["start"] = start
+            configs.append(Config(name=f"{window_tag}-{tag}-flat", **base))
+            configs.append(
+                Config(
+                    name=f"{window_tag}-{tag}-lvl",
+                    level_b_scale=level_scale,
+                    stack_cap_mult=2.0,
+                    **base,
+                )
+            )
 
     results = []
     for cfg in configs:
@@ -524,11 +549,31 @@ def main() -> None:
         print(
             f"{cfg.name}: strategy {r.strategy_return:+.2%} | {cfg.benchmark} "
             f"{r.benchmark_return:+.2%} | maxDD {r.max_drawdown:.2%} | "
-            f"turnover {r.turnover:.1f}x/yr | tax ${r.total_tax:,.0f} | "
-            f"spread ${r.total_spread_cost:,.0f} | {len(r.trades)} trades"
+            f"{len(r.trades)} trades"
         )
 
-    write_outputs(results, trades_config="ext2025-Blevel")
+    # Paired readout: level-scaled minus flat, per window.
+    by_name = {r.config.name: r for r in results}
+    for window_tag in ("2026", "ext"):
+        deltas = [
+            by_name[f"{window_tag}-{tag}-lvl"].strategy_return
+            - by_name[f"{window_tag}-{tag}-flat"].strategy_return
+            for tag, _ in perms
+        ]
+        wins = sum(1 for d in deltas if d > 0)
+        print(
+            f"\n{window_tag}: level-scaled beats flat in {wins}/{len(deltas)} "
+            f"perms | mean delta {sum(deltas) / len(deltas):+.2%} | "
+            f"min {min(deltas):+.2%} max {max(deltas):+.2%}"
+        )
+        top = sorted(
+            (r for r in results if r.config.name.startswith(f"{window_tag}-")),
+            key=lambda r: -r.strategy_return,
+        )[:5]
+        for r in top:
+            print(f"  top: {r.config.name} {r.strategy_return:+.2%}")
+
+    write_outputs(results, trades_config="2026-B1.0-D90-tier-lvl")
     print(f"\nWrote {OUT_DIR}/summary.csv and trades.csv")
 
 
