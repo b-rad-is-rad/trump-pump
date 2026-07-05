@@ -34,7 +34,8 @@ def main() -> None:
         ),
         load_annual_holdings(os.path.join(DATA_DIR, "annual_holdings.csv")),
     )
-    tickers = sorted(candidate_tickers(by_ticker) | set(BENCHMARKS))
+    # fetch the top-30 superset so wider-universe configs have prices
+    tickers = sorted(candidate_tickers(by_ticker, max_held=30) | set(BENCHMARKS))
     print(f"{len(tickers)} candidate tickers")
 
     fetched, cached, failed = 0, 0, []

@@ -61,6 +61,7 @@ class Config:
     # §2 / §4
     tiered: bool = True
     max_weight: float | None = 0.15
+    max_held: int = 20  # top-N held names in the universe
     # option B (§1): fresh >=$1M purchase disclosure grants universe entry
     recent_buy_entry: bool = False
 
@@ -382,6 +383,7 @@ def run_backtest(
             by_ticker,
             as_of_ms,
             tiered=cfg.tiered,
+            max_held=cfg.max_held,
             excluded=excluded,
             recent_buy_entry=cfg.recent_buy_entry,
         )
@@ -513,24 +515,20 @@ def main() -> None:
     all_tickers = set(by_ticker) | {"QQQ", "SPY"}
     prices = load_prices(all_tickers)
 
-    # Level-scale shape test on the current best setup (tiered, reset
-    # stacking, B=1.0, D=90): baseline 0.5/1/1.5/2, doubled 1/2/3/4
-    # (== B=2.0 under reset), exponential 1/2/4/8.
-    scales = [
-        ("scale-base", {1: 0.5, 2: 1.0, 3: 1.5, 4: 2.0}),
-        ("scale-2x", {1: 1.0, 2: 2.0, 3: 3.0, 4: 4.0}),
-        ("scale-exp", {1: 1.0, 2: 2.0, 3: 4.0, 4: 8.0}),
-    ]
+    # Universe width test on the chosen default (tiered, level-scaled
+    # 0.5/1/1.5/2, reset, B=1.0, D=90): top-20 vs top-30 held names.
+    level_scale = {1: 0.5, 2: 1.0, 3: 1.5, 4: 2.0}
 
     configs = []
     for window_tag, start in (("2026", None), ("ext", "2025-06-16")):
-        for tag, scale in scales:
+        for n in (20, 30):
             kw = {"start": start} if start else {}
             configs.append(
                 Config(
-                    name=f"{window_tag}-{tag}",
-                    level_b_scale=scale,
+                    name=f"{window_tag}-top{n}",
+                    level_b_scale=level_scale,
                     stack_mode="reset",
+                    max_held=n,
                     **kw,
                 )
             )
@@ -546,7 +544,7 @@ def main() -> None:
             f"{len(r.trades)} trades"
         )
 
-    write_outputs(results, trades_config="2026-scale-base")
+    write_outputs(results, trades_config="2026-top20")
     print(f"\nWrote {OUT_DIR}/summary.csv and trades.csv")
 
 

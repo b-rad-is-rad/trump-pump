@@ -152,7 +152,9 @@ def universe_asof(
     return scores
 
 
-def candidate_tickers(by_ticker: dict[str, list[Event]]) -> set[str]:
+def candidate_tickers(
+    by_ticker: dict[str, list[Event]], max_held: int = MAX_HELD_NAMES
+) -> set[str]:
     """Every ticker that could ever enter the universe: union of the held
     top-N at each disclosure instant, plus all endorsed tickers."""
     excluded = excluded_tickers(by_ticker)
@@ -168,7 +170,13 @@ def candidate_tickers(by_ticker: dict[str, list[Event]]) -> set[str]:
     for ms in instants:
         # recent_buy_entry=True yields the superset (option B may be on)
         candidates.update(
-            universe_asof(by_ticker, ms, excluded=excluded, recent_buy_entry=True).keys()
+            universe_asof(
+                by_ticker,
+                ms,
+                max_held=max_held,
+                excluded=excluded,
+                recent_buy_entry=True,
+            ).keys()
         )
     return candidates
 
