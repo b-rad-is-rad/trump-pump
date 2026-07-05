@@ -87,7 +87,30 @@ leverage on the hindsight winners", which is the bias amplifier, not signal.
 **Takeaway:** the two levers that matter both encode "trust stronger
 disclosure-derived signal more" (level-scaled boosts, tiered bases). The
 magnitude/timing knobs (B, decay, cap, band) are noise at this sample size.
-Defaults going forward: tiered bases + level-scaled B, B=1.0, decay=90.
+Defaults going forward: tiered bases + level-scaled B, B=1.0, decay=90,
+stack_mode=reset (stacking double-counts convergence already encoded in
+levels; reset beat every stack cap on the 2026 window).
+
+**Option B (recent-buy universe entry) — tested and rejected.** The rule
+(fresh $1M+ purchase disclosure grants entry at base 3 while <90 days old,
+gated on positive recent net flow) admits 6–8 extra names (MSFT, ORCL, META,
+UNH…; AMZN correctly stays out — his knowable recent flow is still net
+selling). Re-running the identical 96-config matrix with it on
+(`RECENT_BUY_ENTRY=1`, baseline preserved in `outputs/matrix-baseline.csv`,
+B-on in `outputs/matrix-optionB.csv`):
+
+| window | option B wins | mean delta | beats QQQ |
+|---|---|---|---|
+| 2026 | 7/48 | −0.36pp | 26/48 → 21/48 |
+| ext | 6/48 | −0.60pp | 48/48 → 48/48 |
+
+It dilutes the convergence concentration into fresh-buy names that didn't
+outperform, and adds ~14% more trades of churn. Consistent with the level-
+scaling finding: concentration in strong signal wins; breadth toward
+"everything he bought lately" drags toward market-minus-costs. The lever
+stays in the code (`recent_buy_entry`) but defaults off. Level-scaled-beats-
+flat held 24/24 under option B too — that result is robust to universe
+changes.
 
 Both after tax and costs. **Treat the extended-2025 number as an upper bound,
 not evidence**: nearly all of the outperformance comes from INTC (bought at
