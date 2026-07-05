@@ -112,6 +112,22 @@ stays in the code (`recent_buy_entry`) but defaults off. Level-scaled-beats-
 flat held 24/24 under option B too — that result is robust to universe
 changes.
 
+**Level-scale shape** (best setup: tiered, reset, B=1.0, D=90):
+
+| scale (L1/L2/L3/L4) | 2026 | ext | 2026 maxDD |
+|---|---|---|---|
+| 0.5/1/1.5/2 | +2.88% | +54.50% | 8.8% |
+| 1/2/3/4 | +3.19% | +56.82% | 8.9% |
+| 1/2/4/8 (exp) | **+3.49%** | **+57.17%** | 9.5% |
+
+Steeper level tilt wins monotonically on both windows — the same "trust
+stronger signal more" direction every other decisive test pointed. Caveats:
+the exp edge rides on a handful of L3/L4 convergence names (BA, MU, DELL), so
+it's increasingly a concentrated bet; the 15% cap binds on L4 names under
+exp, so anything steeper than 1/2/4/8 would be indistinguishable; drawdown
+creeps up with steepness. Working default going forward: exponential scale,
+with the 15% cap doing the risk containment.
+
 Both after tax and costs. **Treat the extended-2025 number as an upper bound,
 not evidence**: nearly all of the outperformance comes from INTC (bought at
 ~$25 on the Aug 2025 gov-stake endorsement, ~5x by May 2026) and MU ($119 →

@@ -513,46 +513,25 @@ def main() -> None:
     all_tickers = set(by_ticker) | {"QQQ", "SPY"}
     prices = load_prices(all_tickers)
 
-    # §9 matrix: 24 permutations x {flat, level-scaled} x both windows.
-    # Set RECENT_BUY_ENTRY=1 to enable the option-B universe rule on all
-    # configs (fresh >=$1M purchase disclosure grants universe entry).
-    recent_buy = os.environ.get("RECENT_BUY_ENTRY") == "1"
-    level_scale = {1: 0.5, 2: 1.0, 3: 1.5, 4: 2.0}
-
-    perms: list[tuple[str, dict]] = []
-    for b in (0.5, 1.0, 1.5):
-        for d in (60, 90, 120):
-            for tiered in (True, False):
-                perms.append(
-                    (
-                        f"B{b}-D{d}-{'tier' if tiered else 'eq'}",
-                        {"boost_b": b, "decay_days": d, "tiered": tiered},
-                    )
-                )
-    for cap, cap_tag in ((0.10, "C10"), (None, "Cnone")):
-        for tiered in (True, False):
-            perms.append(
-                (
-                    f"B1.0-D90-{'tier' if tiered else 'eq'}-{cap_tag}",
-                    {"max_weight": cap, "tiered": tiered},
-                )
-            )
-    for band in (0.15, 0.25):
-        perms.append((f"B1.0-D90-tier-BND{int(band * 100)}", {"band": band}))
+    # Level-scale shape test on the current best setup (tiered, reset
+    # stacking, B=1.0, D=90): baseline 0.5/1/1.5/2, doubled 1/2/3/4
+    # (== B=2.0 under reset), exponential 1/2/4/8.
+    scales = [
+        ("scale-base", {1: 0.5, 2: 1.0, 3: 1.5, 4: 2.0}),
+        ("scale-2x", {1: 1.0, 2: 2.0, 3: 3.0, 4: 4.0}),
+        ("scale-exp", {1: 1.0, 2: 2.0, 3: 4.0, 4: 8.0}),
+    ]
 
     configs = []
     for window_tag, start in (("2026", None), ("ext", "2025-06-16")):
-        for tag, kw in perms:
-            base = dict(kw, recent_buy_entry=recent_buy)
-            if start:
-                base["start"] = start
-            configs.append(Config(name=f"{window_tag}-{tag}-flat", **base))
+        for tag, scale in scales:
+            kw = {"start": start} if start else {}
             configs.append(
                 Config(
-                    name=f"{window_tag}-{tag}-lvl",
-                    level_b_scale=level_scale,
-                    stack_cap_mult=2.0,
-                    **base,
+                    name=f"{window_tag}-{tag}",
+                    level_b_scale=scale,
+                    stack_mode="reset",
+                    **kw,
                 )
             )
 
@@ -563,25 +542,12 @@ def main() -> None:
         print(
             f"{cfg.name}: strategy {r.strategy_return:+.2%} | QQQ "
             f"{r.benchmark_return:+.2%} | SPY {r.spy_return:+.2%} | "
+            f"maxDD {r.max_drawdown:.2%} | turnover {r.turnover:.1f}x/yr | "
             f"{len(r.trades)} trades"
         )
 
-    # Paired readout: level-scaled minus flat, per window.
-    by_name = {r.config.name: r for r in results}
-    for window_tag in ("2026", "ext"):
-        deltas = [
-            by_name[f"{window_tag}-{tag}-lvl"].strategy_return
-            - by_name[f"{window_tag}-{tag}-flat"].strategy_return
-            for tag, _ in perms
-        ]
-        wins = sum(1 for d in deltas if d > 0)
-        print(
-            f"\n{window_tag}: level-scaled beats flat in {wins}/{len(deltas)} "
-            f"perms | mean delta {sum(deltas) / len(deltas):+.2%}"
-        )
-
-    write_outputs(results, trades_config="2026-B1.0-D90-tier-lvl")
-    print(f"\nWrote {OUT_DIR}/summary.csv and trades.csv (recent_buy_entry={recent_buy})")
+    write_outputs(results, trades_config="2026-scale-base")
+    print(f"\nWrote {OUT_DIR}/summary.csv and trades.csv")
 
 
 if __name__ == "__main__":
