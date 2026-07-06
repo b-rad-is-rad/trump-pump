@@ -1,0 +1,12 @@
+ticker,description,amount_range_min,amount_range_max,file_date
+BX,Blackstone Inc Com,500001,1000000,2025-06-14
+OWL,Blue Owl Cap Inc Com Cl A,500001,1000000,2025-06-14
+AAPL,Apple Inc,500001,1000000,2025-06-14
+MSFT,Microsoft Corp,500001,1000000,2025-06-14
+NVDA,Nvidia Corp,500001,1000000,2025-06-14
+MS,Morgan Stanley,250001,500000,2025-06-14
+AVGO,Broadcom Inc,250001,500000,2025-06-14
+GOOGL,Alphabet Inc Class A,250001,500000,2025-06-14
+AMZN,Amazon.com Inc,250001,500000,2025-06-14
+BRK-B,Berkshire Hathaway Class B,250001,500000,2025-06-14
+META,Meta Platforms Inc Class A,250001,500000,2025-06-14

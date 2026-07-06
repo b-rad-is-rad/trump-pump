@@ -123,19 +123,32 @@ export function determineSignalLevel(
   const hasBuy = netPosition > 0;
   const hasTrades = tradeEvents.length > 0;
 
-  const cutoff = asOfMs - SIGNAL_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const windowMs = SIGNAL_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const cutoff = asOfMs - windowMs;
   const isActive = (e: EventRecord) => new Date(eventInstant(e)).getTime() >= cutoff;
-  const activeEndorsements = endorsements.filter(isActive);
-  const activeTrades = tradeEvents.filter(isActive);
+
+  // Event-time convergence: an event that aged out of the knowable window is
+  // REVIVED if it HAPPENED within the window of a still-active event's
+  // happened date. Convergence is about his actions relating to each other,
+  // not to his filing dates — e.g. a Feb 10 buy + Feb 19 endorsement,
+  // disclosed May 8, is convergence on disclosure day even though the
+  // endorsement is stale on the knowable clock by then. Decay still runs on
+  // the knowable clock: the convergence is fresh when it becomes public.
+  const activeHappened = events.filter(isActive).map((e) => eventHappenedMs(e));
+  const isCounted = (e: EventRecord) =>
+    isActive(e) ||
+    activeHappened.some((h) => Math.abs(eventHappenedMs(e) - h) <= windowMs);
+  const countedEndorsements = endorsements.filter(isCounted);
+  const countedTrades = tradeEvents.filter(isCounted);
 
   const activeLevel = computeLevel({
-    hasBuy: calculateNetPosition(activeTrades) > 0,
-    hasTrades: activeTrades.length > 0,
-    hasEndorsement: activeEndorsements.length > 0,
-    multipleEndorsements: activeEndorsements.length > 1,
-    hasVisit: visits.some(isActive),
-    hasMacro: macroEvents.some(isActive),
-    hasCatalyst: catalysts.some(isActive),
+    hasBuy: calculateNetPosition(countedTrades) > 0,
+    hasTrades: countedTrades.length > 0,
+    hasEndorsement: countedEndorsements.length > 0,
+    multipleEndorsements: countedEndorsements.length > 1,
+    hasVisit: visits.some(isCounted),
+    hasMacro: macroEvents.some(isCounted),
+    hasCatalyst: catalysts.some(isCounted),
   });
   const allTimeLevel = computeLevel({
     hasBuy,
@@ -311,6 +324,18 @@ export function eventInstant(e: EventRecord): string {
   const postedAt = e.event_details?.posted_at;
   if (typeof postedAt === "string" && postedAt.length > 10) return postedAt;
   return `${e.event_date}T00:00:00.000Z`;
+}
+
+// When the action itself occurred — transaction date for trades (event_date),
+// post time for posts — as opposed to when it became publicly knowable
+// (eventInstant, which uses file_date for trades). Convergence is judged on
+// this clock; alerting/decay stay on the knowable clock.
+export function eventHappenedMs(e: EventRecord): number {
+  const postedAt = e.event_details?.posted_at;
+  if (typeof postedAt === "string" && postedAt.length > 10) {
+    return new Date(postedAt).getTime();
+  }
+  return new Date(`${e.event_date}T00:00:00.000Z`).getTime();
 }
 
 function buildSourceEvent(event: EventRecord): SourceEvent {
