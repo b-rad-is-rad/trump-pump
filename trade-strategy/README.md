@@ -158,5 +158,22 @@ with limit orders near the midpoint. When a signal Pushover lands intraday on
 a news event (endorsement/visit/catalyst — not filings), run `event TICKER`
 and buy with the marketable limit it prints; the evening sweep reconciles.
 Cash is tracked from fills against `starting_cash` in `live/settings.json`
-(default $20,000) — bump it when adding capital. Phase 2 (Lambda + Pushover
-tickets + shadow sim) is specced in PR #51 discussion.
+(default $20,000) — bump it when adding capital.
+
+### Phase 2 scope (not built yet)
+
+- Python Lambda + EventBridge (21:05 UTC weekdays) running the daily sweep;
+  ticket delivered via Pushover/email.
+- Event trigger off the signal-gen SQS flow: news events (endorsement/visit/
+  catalyst) at L2+ → intraday entry ticket; filing-driven messages (marked
+  `suppressEmail`) → daily path only.
+- Ledger moves from CSV to Neon; fill logging via CLI or small authed endpoint.
+- Nightly shadow sim: pure model (next-open fills) vs actual ledger —
+  measures live slippage and settles the intraday-vs-open question.
+- **Audit trail for future productization: write every day's target weights
+  and order ticket to a Neon table with server-side timestamps at generation
+  time.** A marketable track record must be contemporaneous and
+  tamper-evident — this is the one piece that can't be retrofitted, so it
+  ships with the first version of the Lambda, and the strategy config is
+  versioned (current = v1: tiered + level-scaled 0.5/1/1.5/2 + reset, B=1.0,
+  D=90, 15% cap, 20% band); any parameter change is a disclosed v2.
