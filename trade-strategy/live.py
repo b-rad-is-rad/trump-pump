@@ -292,27 +292,56 @@ def cmd_fill(ticker: str, side: str, shares: str, price: str) -> None:
     print(f"logged. {ticker.upper()} position now {held:.4f} sh, cash ${cash:,.2f}.")
 
 
+def load_cost_basis() -> dict[str, float]:
+    """Ticker -> open-position cost basis (average-cost method: sells reduce
+    basis proportionally, matching the backtest's accounting)."""
+    shares: dict[str, float] = {}
+    basis: dict[str, float] = {}
+    if not os.path.exists(FILLS_PATH):
+        return basis
+    with open(FILLS_PATH, newline="") as f:
+        for row in csv.DictReader(f):
+            t = row["ticker"]
+            qty, dollars = float(row["shares"]), float(row["dollars"])
+            if row["side"] == "buy":
+                shares[t] = shares.get(t, 0.0) + qty
+                basis[t] = basis.get(t, 0.0) + dollars
+            elif shares.get(t, 0.0) > 1e-9:
+                frac = min(qty / shares[t], 1.0)
+                basis[t] = basis.get(t, 0.0) * (1 - frac)
+                shares[t] -= qty
+    return basis
+
+
 def cmd_status() -> None:
     today = date.today()
     weights, detail = compute_weights(today)
     positions, cash = load_positions()
+    basis = load_cost_basis()
+    settings = load_settings()
     closes = last_closes(set(weights) | set(positions))
     mv = {t: positions[t] * closes[t] for t in positions if t in closes}
     equity = sum(mv.values()) + cash
     investable = equity * (1 - CFG.cash_buffer)
+    contributed = float(settings.get("starting_cash", 0.0))
+    total_pnl = equity - contributed
 
-    print(f"status {today} | equity ${equity:,.2f} | cash ${cash:,.2f} | {len(positions)} positions\n")
-    print(f"{'ticker':7s}{'held $':>10s}{'held %':>8s}{'target %':>9s}{'gap':>8s}   base/boost")
+    print(f"status {today} | equity ${equity:,.2f} | cash ${cash:,.2f} | "
+          f"P&L {total_pnl:+,.2f} ({(total_pnl / contributed) if contributed else 0:+.2%}) | "
+          f"{len(positions)} positions\n")
+    print(f"{'ticker':7s}{'held $':>10s}{'held %':>8s}{'target %':>9s}{'gap':>8s}{'P&L $':>10s}   base/boost")
     for t in sorted(set(weights) | set(positions), key=lambda x: -weights.get(x, 0)):
         actual = mv.get(t, 0.0)
         w_target = weights.get(t, 0.0)
         target = w_target * investable
         gap = (actual - target) / target if target else float("inf")
+        pnl = actual - basis.get(t, 0.0) if t in positions else 0.0
         b = detail.get(t)
         bstr = f"{b[0]}/{b[1]:.2f}" if b else "-"
         flag = " *BAND*" if target and abs(gap) > CFG.band else ("  exit" if not target and actual else "")
         print(f"{t:7s}{actual:>10,.0f}{actual / equity:>8.2%}{w_target:>9.2%}"
-              f"{(f'{gap:+.1%}' if target else '—'):>8s}   {bstr}{flag}")
+              f"{(f'{gap:+.1%}' if target else '—'):>8s}"
+              f"{(f'{pnl:+,.0f}' if t in positions else '—'):>10s}   {bstr}{flag}")
 
 
 def main() -> None:
