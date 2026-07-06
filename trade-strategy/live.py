@@ -1,22 +1,25 @@
-"""Live order-ticket CLI (phase 1) for the chosen strategy.
+"""Live portfolio CLI — the manual companion to the deployed automation
+(the daily-sweep and trade-emitter Lambdas).
 
 Strategy (locked July 2026): tiered bases + level-scaled B (0.5/1/1.5/2) +
 reset stacking, B=1.0, decay=90d linear, 15% cap, 20% band.
 
-Commands:
-  daily                     evening run — full band sweep, prints the order
-                            ticket to execute at the NEXT open
-  event TICKER              intraday news-event entry — prints a single
-                            buy-from-cash ticket at a live quote
+Day-to-day commands:
   fill TICKER buy|sell SHARES PRICE
-                            log an executed Robinhood fill to the Neon ledger
-  status                    current book vs targets
+                     log an executed Robinhood fill to the Neon ledger — the
+                     CLI's main job. No broker feedback loop, so every fill
+                     must be logged by hand or the ledger drifts from reality.
+  status             current book vs targets, with P&L
 
-Positions/cash live in the Neon ledger (the same store the phase-2 daily-sweep
-and trade-emitter lambdas read), so the CLI and the automation never disagree.
-Logging fills is the CLI's enduring job — daily/event tickets are now produced
-automatically by the lambdas; `daily`/`event` here just print the same thing
-on demand. Needs AWS creds (SSM for the DB URL + Pushover) and pg8000.
+On-demand (the Lambdas run these automatically now; here for manual/debug use):
+  daily              full band sweep — prints the ticket the nightly
+                     daily-sweep Lambda would send
+  event TICKER       intraday news-event entry — prints the buy-from-cash
+                     ticket the trade-emitter Lambda would send
+
+Positions/cash live in the Neon ledger (the same store the Lambdas read), so
+the CLI and the automation never disagree. Needs AWS creds (SSM for the DB URL
++ Pushover) and pg8000.
 
 Rules carried from the design discussion:
 - The event path only accelerates ENTRIES (buys from cash, one ticker); the

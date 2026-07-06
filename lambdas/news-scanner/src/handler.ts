@@ -51,6 +51,11 @@ interface HaikuResult {
   signal_rating: number;
   reasoning: string;
   event_date: string;
+  // Catalyst direction for the company's stock. Only "bullish" catalysts bump
+  // the signal level — a catalyst is a *positive* pump event by definition, so
+  // bearish/neutral government action (fines, adverse rulings, compliance
+  // burdens) must not raise the level. Absent on endorsement/macro results.
+  direction?: "bullish" | "bearish" | "neutral";
 }
 
 // --- RSS Parsing ---
@@ -283,17 +288,21 @@ async function analyzeCatalyst(article: Article, tracked: TrackedTicker[]): Prom
     messages: [
       {
         role: "user",
-        content: `Analyze this news article for concrete, factual events involving GOVERNMENT ACTION or TRUMP-RELATED activity affecting any of these companies: ${tickerList}
+        content: `Analyze this news article for concrete, factual events involving U.S. FEDERAL GOVERNMENT ACTION or TRUMP-RELATED activity affecting any of these companies: ${tickerList}
 
-Only flag articles where a SPECIFIC GOVERNMENT OR TRUMP-RELATED EVENT HAS ALREADY HAPPENED OR BEEN OFFICIALLY ANNOUNCED. Examples:
-- A government contract has been awarded to the company
-- An executive order or policy change benefits or impacts the company
-- A regulatory approval or ruling has been issued affecting the company
+SCOPE — federal only: only U.S. federal-level action counts — the President or his administration, Congress, or federal agencies/courts (e.g. SEC, FTC, DOJ, FDA, DoD, FCC, federal courts). State, regional, and local government activity (state legislatures, governors, city/county governments, state courts, state attorneys general) does NOT qualify, even when it directly involves one of these companies.
+
+Only flag articles where a SPECIFIC FEDERAL GOVERNMENT OR TRUMP-RELATED EVENT HAS ALREADY HAPPENED OR BEEN OFFICIALLY ANNOUNCED. Examples:
+- A federal government contract has been awarded to the company
+- A federal executive order, law, or policy change benefits or impacts the company
+- A federal regulatory approval or ruling has been issued affecting the company
 - A tariff, trade deal, or sanctions action impacts the company
 - Trump or his administration has taken action involving the company
-- A military or defense procurement decision has been made
+- A federal military or defense procurement decision has been made
 
 Do NOT flag:
+- State, regional, or local government action (state legislatures, governors, city/county councils, state courts, or state attorneys general). Only U.S. FEDERAL-level action counts.
+- A federal court ruling or federal action that merely permits, blocks, or concerns a STATE or LOCAL law or matter — the underlying substance is state/local, not federal policy (e.g. the Supreme Court letting a state law take effect).
 - Investigations or speculative endeavours that may not have any impact on a company.
 - Commentary or opinion that relates to a copany.
 - Political events that are not direct governmental policies or orders.
@@ -317,6 +326,7 @@ Respond in JSON only (no markdown, no code fences):
   "ticker": "SYMBOL" or null,
   "company_name": "Company Name" or null,
   "signal_rating": 1-3,
+  "direction": "bullish" | "bearish" | "neutral",
   "reasoning": "brief factual summary of what happened",
   "event_date": "YYYY-MM-DD"
 }
@@ -326,7 +336,13 @@ Rating scale:
 2 = Significant development (major contract, surprising regulatory action)
 3 = Transformative event (massive deal, landmark ruling, major policy shift)
 
-IMPORTANT: The "reasoning" field must be a neutral, factual summary of what happened. Do NOT include any opinion on whether the event is bullish, bearish, or how it might affect stock prices. Simply describe the event itself.
+"direction" — the event's likely effect on the company's stock/business:
+- "bullish" — favorable (contract won, favorable ruling, beneficial policy, sanctions relief on a rival, deregulation helping the company)
+- "bearish" — adverse (fine/penalty, antitrust or unfavorable ruling, new compliance burden, tariff/sanctions hitting the company, forced divestiture)
+- "neutral" — unclear or no directional read
+Judge direction honestly; a new regulatory burden or adverse ruling is "bearish" even if it's a major event.
+
+IMPORTANT: The "reasoning" field must be a neutral, factual summary of what happened — no opinion or price speculation in the prose. The bullish/bearish judgment goes ONLY in the "direction" field, not the reasoning.
 
 If the article is speculative, opinion-based, or does not describe a concrete event, set is_signal to false.
 
@@ -516,6 +532,14 @@ export async function handler(): Promise<void> {
 
         if (!result.is_signal || !result.ticker || result.event_types.length === 0) {
           console.log(`  -> No catalyst`);
+          continue;
+        }
+
+        // A catalyst bumps the signal level UP, so only bullish (favorable)
+        // events qualify. Bearish/neutral government action must not raise the
+        // position — this system is long-only and has no bearish handling.
+        if (result.direction !== "bullish") {
+          console.log(`  -> Catalyst is ${result.direction ?? "undirected"}, not bullish — skipping`);
           continue;
         }
 
