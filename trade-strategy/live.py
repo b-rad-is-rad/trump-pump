@@ -32,7 +32,7 @@ from datetime import date, datetime, timezone
 import boto3
 import yfinance as yf
 
-from backtest import Config, boost_factor, end_of_day_ms, normalize_with_cap
+from strategy import Config, boost_factor, end_of_day_ms, normalize_with_cap
 from build_signals import boost_events as build_boost_events
 from signals import Event, SignalMoment
 from universe import (
