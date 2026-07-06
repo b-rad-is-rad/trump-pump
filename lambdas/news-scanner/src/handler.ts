@@ -297,6 +297,7 @@ Only flag articles where a SPECIFIC FEDERAL GOVERNMENT OR TRUMP-RELATED EVENT HA
 
 Do NOT flag:
 - State, regional, or local government action (state legislatures, governors, city/county councils, state courts, or state attorneys general). Only U.S. FEDERAL-level action counts.
+- A federal court ruling or federal action that merely permits, blocks, or concerns a STATE or LOCAL law or matter — the underlying substance is state/local, not federal policy (e.g. the Supreme Court letting a state law take effect).
 - Investigations or speculative endeavours that may not have any impact on a company.
 - Commentary or opinion that relates to a copany.
 - Political events that are not direct governmental policies or orders.
