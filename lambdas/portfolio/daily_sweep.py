@@ -46,18 +46,12 @@ def run(dry_run: bool = False) -> dict:
     as_of = date.today()
     weights, detail, _ = compute_targets(as_of)
 
-    if dry_run:
-        # phase-1 CSV ledger, so the dry run reproduces `live.py daily` exactly
-        sys.path.insert(0, os.path.join("trade-strategy"))
-        import live as cli  # noqa: E402
-        positions, cash = cli.load_positions()
-        settings = cli.load_settings()
-        starting = float(settings.get("starting_cash", 0.0))
-    else:
-        from ledger import Ledger
-        ledger = Ledger(os.environ.get("DATABASE_URL") or _ssm("neon-database-url"))
-        positions, cash = ledger.positions_and_cash()
-        starting = ledger.settings()["starting_cash"]
+    # The Neon ledger is the single source of truth (same store the CLI writes
+    # to). Dry run reads it too, but skips the audit-trail writes and Pushover
+    # — so it prints exactly the ticket `live.py daily` would.
+    from ledger import Ledger
+    ledger = Ledger(os.environ.get("DATABASE_URL") or _ssm("neon-database-url"))
+    positions, cash = ledger.positions_and_cash()
 
     closes = last_prices(set(weights) | set(positions))
     mv = {t: positions[t] * closes[t] for t in positions if t in closes}
@@ -72,6 +66,7 @@ def run(dry_run: bool = False) -> dict:
 
     if dry_run:
         print("dry run — no Neon writes, no Pushover.")
+        ledger.close()
         return {"orders": len(orders), "equity": equity}
 
     run_id = ledger.record_run(
