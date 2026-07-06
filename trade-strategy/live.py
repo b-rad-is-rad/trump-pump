@@ -55,7 +55,6 @@ CFG = Config(
     level_b_scale={1: 0.5, 2: 1.0, 3: 1.5, 4: 2.0},
     stack_mode="reset",
 )
-MARKETABLE_LIMIT_BPS = 20  # event entries: limit = quote * (1 + this)
 
 
 # --- ledger ---
@@ -245,7 +244,8 @@ def cmd_daily() -> None:
     if not orders:
         print("no orders — book is within bands.")
         return
-    print(f"\nORDER TICKET — execute at NEXT market open, limit near midpoint:")
+    print(f"\nORDER TICKET — execute at NEXT market open (avoid the first ~10 min;")
+    print("RH fractional = market-dollar orders; whole-share limits optional for the integer part):")
     for o in orders:
         print(format_order(*o))
     print("\nlog fills with: live.py fill TICKER buy|sell SHARES PRICE")
@@ -277,9 +277,8 @@ def cmd_event(ticker: str) -> None:
     if delta < CFG.min_trade_dollars:
         print("already at/above target — no action (daily sweep handles trims).")
         return
-    limit = quote * (1 + MARKETABLE_LIMIT_BPS / 10_000)
-    print(f"\n  BUY {ticker} {delta / quote:.4f} sh  ~${delta:,.2f}  "
-          f"marketable limit ~${limit:,.2f}")
+    print(f"\n  BUY {ticker} ~${delta:,.2f} (market-dollar order; "
+          f"~{delta / quote:.4f} sh at ${quote:,.2f})")
     print("\nbuy from cash; tonight's daily sweep reconciles the rest.")
 
 

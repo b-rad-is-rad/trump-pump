@@ -171,9 +171,13 @@ local fills ledger (`live/`, gitignored — always log real fills).
 ```
 
 Routine: run `daily` after each close and execute the ticket at the next open
-with limit orders near the midpoint. When a signal Pushover lands intraday on
-a news event (endorsement/visit/catalyst — not filings), run `event TICKER`
-and buy with the marketable limit it prints; the evening sweep reconciles.
+as Robinhood market-dollar orders (RH only supports fractional shares on
+market orders; skip the first ~10 minutes when spreads are widest — the cost
+on liquid large caps is within the modeled 5 bps/side). For trades larger
+than one share, a whole-share limit plus fractional market remainder works.
+When a signal Pushover lands intraday on a news event (endorsement/visit/
+catalyst — not filings), run `event TICKER` and buy the printed dollar
+amount at market; the evening sweep reconciles.
 Cash is tracked from fills against `starting_cash` in `live/settings.json`
 (default $20,000) — bump it when adding capital.
 
