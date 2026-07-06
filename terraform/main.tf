@@ -521,6 +521,12 @@ data "aws_iam_policy_document" "signal_emitter_permissions" {
     resources = [aws_sqs_queue.signal_gen.arn]
   }
 
+  # SQS - forward L2+ news signals to the trade-automation queue (phase 2)
+  statement {
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.trade_gen.arn]
+  }
+
 }
 
 resource "aws_iam_role_policy" "signal_emitter" {
@@ -545,6 +551,7 @@ resource "aws_lambda_function" "signal_emitter" {
       EVENTS_TABLE       = aws_dynamodb_table.events.name
       EVENTS_DATE_INDEX  = "ticker-event-date-index"
       TEST_MODE          = var.signal_emitter_test_mode
+      TRADE_QUEUE_URL    = aws_sqs_queue.trade_gen.url
       NODE_OPTIONS       = "--no-deprecation"
     }
   }
@@ -650,10 +657,173 @@ resource "aws_lambda_permission" "outcome_tracker_eventbridge" {
   source_arn    = aws_cloudwatch_event_rule.outcome_tracker_schedule.arn
 }
 
+# --- Phase 2: Live Portfolio Automation ---
+# daily-sweep (nightly band sweep -> owner ticket) and trade-emitter (intraday
+# event entries). Both are Python, run the strategy engine, write the audit
+# trail + read the ledger from Neon. Feature-flagged so the whole stack can be
+# applied without wiring it live until you're ready.
+
+variable "enable_portfolio_automation" {
+  description = "Deploy the phase-2 daily-sweep + trade-emitter lambdas and their triggers"
+  type        = bool
+  default     = true
+}
+
+# Queue the signal-emitter feeds with L2+ news new/upgrades; trade-emitter drains it.
+resource "aws_sqs_queue" "trade_gen_dlq" {
+  name = "trump-pump-trade-gen-dlq"
+}
+
+resource "aws_sqs_queue" "trade_gen" {
+  name                       = "trump-pump-trade-gen"
+  visibility_timeout_seconds = 120
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.trade_gen_dlq.arn
+    maxReceiveCount     = 3
+  })
+}
+
+# Shared IAM for both python lambdas: logs, SSM+KMS (Neon URL, Pushover keys),
+# DynamoDB read (events scan). trade-emitter additionally drains trade_gen.
+data "aws_iam_policy_document" "portfolio_permissions" {
+  statement {
+    actions   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["arn:aws:logs:*:*:*"]
+  }
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.aws_region}:*:parameter/trump-pump/*"]
+  }
+  statement {
+    actions   = ["kms:Decrypt"]
+    resources = ["arn:aws:kms:${var.aws_region}:615292856538:key/38d7c857-bb46-43cd-a15d-23710ab61176"]
+  }
+  statement {
+    actions   = ["dynamodb:Scan"]
+    resources = [aws_dynamodb_table.events.arn]
+  }
+}
+
+resource "aws_iam_role" "portfolio" {
+  count              = var.enable_portfolio_automation ? 1 : 0
+  name               = "trump-pump-portfolio-role"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+resource "aws_iam_role_policy" "portfolio" {
+  count  = var.enable_portfolio_automation ? 1 : 0
+  name   = "trump-pump-portfolio-policy"
+  role   = aws_iam_role.portfolio[0].id
+  policy = data.aws_iam_policy_document.portfolio_permissions.json
+}
+
+# trade-emitter needs to drain the trade_gen queue
+resource "aws_iam_role_policy" "portfolio_sqs" {
+  count = var.enable_portfolio_automation ? 1 : 0
+  name  = "trump-pump-portfolio-sqs-policy"
+  role  = aws_iam_role.portfolio[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
+      Resource = aws_sqs_queue.trade_gen.arn
+    }]
+  })
+}
+
+# daily-sweep: nightly band sweep + owner ticket + audit trail
+resource "aws_lambda_function" "daily_sweep" {
+  count         = var.enable_portfolio_automation ? 1 : 0
+  function_name = "trump-pump-daily-sweep"
+  role          = aws_iam_role.portfolio[0].arn
+  handler       = "daily_sweep.handler"
+  runtime       = "python3.12"
+  timeout       = 120
+  memory_size   = 256
+
+  filename         = "${path.module}/daily-sweep.zip"
+  source_code_hash = filebase64sha256("${path.module}/daily-sweep.zip")
+
+  environment {
+    variables = {
+      EVENTS_TABLE = aws_dynamodb_table.events.name
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_group" "daily_sweep" {
+  count             = var.enable_portfolio_automation ? 1 : 0
+  name              = "/aws/lambda/trump-pump-daily-sweep"
+  retention_in_days = 14
+}
+
+# Weekdays ~21:05 UTC (after the 21:00 US close, before the outcome tracker).
+resource "aws_cloudwatch_event_rule" "daily_sweep_schedule" {
+  count               = var.enable_portfolio_automation ? 1 : 0
+  name                = "trump-pump-daily-sweep-schedule"
+  description         = "Nightly portfolio band sweep + order ticket"
+  schedule_expression = "cron(5 21 ? * MON-FRI *)"
+}
+
+resource "aws_cloudwatch_event_target" "daily_sweep" {
+  count     = var.enable_portfolio_automation ? 1 : 0
+  rule      = aws_cloudwatch_event_rule.daily_sweep_schedule[0].name
+  target_id = "trump-pump-daily-sweep"
+  arn       = aws_lambda_function.daily_sweep[0].arn
+}
+
+resource "aws_lambda_permission" "daily_sweep_eventbridge" {
+  count         = var.enable_portfolio_automation ? 1 : 0
+  statement_id  = "AllowEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.daily_sweep[0].function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.daily_sweep_schedule[0].arn
+}
+
+# trade-emitter: intraday event entries, triggered by the trade_gen queue
+resource "aws_lambda_function" "trade_emitter" {
+  count         = var.enable_portfolio_automation ? 1 : 0
+  function_name = "trump-pump-trade-emitter"
+  role          = aws_iam_role.portfolio[0].arn
+  handler       = "trade_emitter.handler"
+  runtime       = "python3.12"
+  timeout       = 120
+  memory_size   = 256
+
+  filename         = "${path.module}/trade-emitter.zip"
+  source_code_hash = filebase64sha256("${path.module}/trade-emitter.zip")
+
+  environment {
+    variables = {
+      EVENTS_TABLE = aws_dynamodb_table.events.name
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_group" "trade_emitter" {
+  count             = var.enable_portfolio_automation ? 1 : 0
+  name              = "/aws/lambda/trump-pump-trade-emitter"
+  retention_in_days = 14
+}
+
+resource "aws_lambda_event_source_mapping" "trade_emitter_sqs" {
+  count            = var.enable_portfolio_automation ? 1 : 0
+  event_source_arn = aws_sqs_queue.trade_gen.arn
+  function_name    = aws_lambda_function.trade_emitter[0].arn
+  batch_size       = 5
+  enabled          = true
+}
+
 # --- Outputs ---
 
 output "lambda_function_name" {
   value = aws_lambda_function.scanner.function_name
+}
+
+output "trade_gen_queue_url" {
+  value = aws_sqs_queue.trade_gen.url
 }
 
 output "filing_processor_function_name" {
