@@ -181,20 +181,26 @@ amount at market; the evening sweep reconciles.
 Cash is tracked from fills against `starting_cash` in `live/settings.json`
 (default $20,000) — bump it when adding capital.
 
-### Phase 2 scope (not built yet)
+### Phase 2 — automation (built, pending deploy)
 
-- Python Lambda + EventBridge (21:05 UTC weekdays) running the daily sweep;
-  ticket delivered via Pushover/email.
-- Event trigger off the signal-gen SQS flow: news events (endorsement/visit/
-  catalyst) at L2+ → intraday entry ticket; filing-driven messages (marked
-  `suppressEmail`) → daily path only.
-- Ledger moves from CSV to Neon; fill logging via CLI or small authed endpoint.
-- Nightly shadow sim: pure model (next-open fills) vs actual ledger —
-  measures live slippage and settles the intraday-vs-open question.
-- **Audit trail for future productization: write every day's target weights
-  and order ticket to a Neon table with server-side timestamps at generation
-  time.** A marketable track record must be contemporaneous and
-  tamper-evident — this is the one piece that can't be retrofitted, so it
-  ships with the first version of the Lambda, and the strategy config is
-  versioned (current = v1: tiered + level-scaled 0.5/1/1.5/2 + reset, B=1.0,
-  D=90, 15% cap, 20% band); any parameter change is a disclosed v2.
+Two Python Lambdas in `lambdas/portfolio/` run the same strategy engine as this
+backtest/CLI (the shared core was extracted into `strategy.py` so it packages
+without pandas/yfinance):
+
+- **daily-sweep** — EventBridge weekdays ~21:05 UTC: band sweep → owner
+  Pushover ticket, with every run written to a Neon audit trail.
+- **trade-emitter** — SQS-triggered by a new `trade-gen` queue that the
+  signal-emitter feeds with L2+ news new/upgrades (filings excluded via
+  `suppressEmail`); computes an intraday buy-from-cash entry.
+- **Ledger → Neon** (`live_fills` etc.), migrated from `live/` by
+  `lambdas/portfolio/migrate.py`.
+- **Audit trail** (`live_runs`/`live_targets`/`live_orders`, server-side
+  timestamps) — the tamper-evident, can't-be-retrofitted record for future
+  productization. The **shadow sim is deferred**: it's reconstructable later
+  from recorded intent + actual fills, so it's a reporting query, not a live
+  parallel system.
+
+Config is frozen as `live-v1` in `strategy.py::LIVE_CONFIG`. Architecture,
+local dry-run, and the deploy runbook are in
+[`lambdas/portfolio/README.md`](../lambdas/portfolio/README.md). Not deployed by
+the phase-2 PR — deploy is a manual, reviewed step.
