@@ -573,6 +573,83 @@ resource "aws_ses_domain_dkim" "main" {
   domain = aws_ses_domain_identity.main.domain
 }
 
+# --- Outcome Tracker Lambda ---
+
+resource "aws_iam_role" "outcome_tracker" {
+  name               = "trump-pump-outcome-tracker-role"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+data "aws_iam_policy_document" "outcome_tracker_permissions" {
+  # CloudWatch Logs
+  statement {
+    actions   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["arn:aws:logs:*:*:*"]
+  }
+
+  # SSM - read Neon database URL
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.aws_region}:*:parameter/trump-pump/*"]
+  }
+
+  # KMS decrypt for SecureString params
+  statement {
+    actions   = ["kms:Decrypt"]
+    resources = ["arn:aws:kms:${var.aws_region}:615292856538:key/38d7c857-bb46-43cd-a15d-23710ab61176"]
+  }
+}
+
+resource "aws_iam_role_policy" "outcome_tracker" {
+  name   = "trump-pump-outcome-tracker-policy"
+  role   = aws_iam_role.outcome_tracker.id
+  policy = data.aws_iam_policy_document.outcome_tracker_permissions.json
+}
+
+resource "aws_lambda_function" "outcome_tracker" {
+  function_name = "trump-pump-outcome-tracker"
+  role          = aws_iam_role.outcome_tracker.arn
+  handler       = "handler.handler"
+  runtime       = "nodejs22.x"
+  timeout       = 300
+  memory_size   = 256
+
+  filename         = "${path.module}/outcome-tracker.zip"
+  source_code_hash = filebase64sha256("${path.module}/outcome-tracker.zip")
+
+  environment {
+    variables = {
+      NODE_OPTIONS = "--no-deprecation"
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_group" "outcome_tracker" {
+  name              = "/aws/lambda/${aws_lambda_function.outcome_tracker.function_name}"
+  retention_in_days = 7
+}
+
+# Daily, after US market close (23:00 UTC = 6-7pm ET year-round)
+resource "aws_cloudwatch_event_rule" "outcome_tracker_schedule" {
+  name                = "trump-pump-outcome-tracker-schedule"
+  description         = "Fill outcome ledger windows nightly after market close"
+  schedule_expression = "cron(0 23 * * ? *)"
+}
+
+resource "aws_cloudwatch_event_target" "outcome_tracker" {
+  rule      = aws_cloudwatch_event_rule.outcome_tracker_schedule.name
+  target_id = "trump-pump-outcome-tracker"
+  arn       = aws_lambda_function.outcome_tracker.arn
+}
+
+resource "aws_lambda_permission" "outcome_tracker_eventbridge" {
+  statement_id  = "AllowEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.outcome_tracker.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.outcome_tracker_schedule.arn
+}
+
 # --- Outputs ---
 
 output "lambda_function_name" {
@@ -605,6 +682,10 @@ output "signal_emitter_function_name" {
 
 output "disclosure_scraper_function_name" {
   value = aws_lambda_function.disclosure_scraper.function_name
+}
+
+output "outcome_tracker_function_name" {
+  value = aws_lambda_function.outcome_tracker.function_name
 }
 
 output "ses_verification_token" {
