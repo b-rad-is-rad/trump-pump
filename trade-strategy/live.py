@@ -9,25 +9,26 @@ Commands:
   event TICKER              intraday news-event entry — prints a single
                             buy-from-cash ticket at a live quote
   fill TICKER buy|sell SHARES PRICE
-                            log an executed Robinhood fill to the ledger
+                            log an executed Robinhood fill to the Neon ledger
   status                    current book vs targets
 
-The ledger (live/fills.csv) is the source of truth for positions — always log
-real fills. Events are read live from DynamoDB (needs AWS creds), merged with
-the static seeds (data/manual_events.csv, data/annual_holdings.csv).
+Positions/cash live in the Neon ledger (the same store the phase-2 daily-sweep
+and trade-emitter lambdas read), so the CLI and the automation never disagree.
+Logging fills is the CLI's enduring job — daily/event tickets are now produced
+automatically by the lambdas; `daily`/`event` here just print the same thing
+on demand. Needs AWS creds (SSM for the DB URL + Pushover) and pg8000.
 
 Rules carried from the design discussion:
 - The event path only accelerates ENTRIES (buys from cash, one ticker); the
   daily sweep is the single source of truth for rebalancing and all sells.
-- Cash is externally guaranteed (not modeled); live/settings.json "cash" is a
-  nominal line used only for the equity/weight math.
+- Cash is externally guaranteed (not modeled); starting_cash in live_settings
+  is a nominal line used only for the equity/weight math — bump it (SQL update)
+  when you add capital.
 """
 
-import csv
-import json
 import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import date
 
 import boto3
 import yfinance as yf
@@ -44,9 +45,11 @@ from universe import (
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
-LIVE_DIR = os.path.join(BASE_DIR, "live")
-FILLS_PATH = os.path.join(LIVE_DIR, "fills.csv")
-SETTINGS_PATH = os.path.join(LIVE_DIR, "settings.json")
+
+# The Neon ledger module lives with the phase-2 lambdas; the CLI shares it so
+# there's a single source of truth for positions/cash (no CSV drift).
+sys.path.insert(0, os.path.join(BASE_DIR, "..", "lambdas", "portfolio"))
+from ledger import Ledger  # noqa: E402
 
 EVENTS_TABLE = os.environ.get("EVENTS_TABLE", "trump-pump-events")
 
@@ -57,57 +60,29 @@ CFG = Config(
 )
 
 
-# --- ledger ---
+# --- Neon ledger ---
+
+_LEDGER: Ledger | None = None
+
+
+def ledger() -> Ledger:
+    """Cached Neon ledger connection. Reads DATABASE_URL from the env or SSM
+    (same param the lambdas use). Positions/cash/basis all come from here."""
+    global _LEDGER
+    if _LEDGER is None:
+        url = os.environ.get("DATABASE_URL") or boto3.client("ssm").get_parameter(
+            Name="/trump-pump/neon-database-url", WithDecryption=True
+        )["Parameter"]["Value"]
+        _LEDGER = Ledger(url)
+    return _LEDGER
 
 
 def load_settings() -> dict:
-    if not os.path.exists(SETTINGS_PATH):
-        os.makedirs(LIVE_DIR, exist_ok=True)
-        with open(SETTINGS_PATH, "w") as f:
-            json.dump({"starting_cash": 20_000.0}, f, indent=2)
-    with open(SETTINGS_PATH) as f:
-        return json.load(f)
+    return ledger().settings()
 
 
 def load_positions() -> tuple[dict[str, float], float]:
-    """(ticker -> shares, cash) derived from the fills ledger. Cash starts at
-    settings starting_cash; buys deduct, sells add. Top-ups = bump the
-    setting."""
-    settings = load_settings()
-    cash = float(settings.get("starting_cash", 0.0))
-    positions: dict[str, float] = {}
-    if not os.path.exists(FILLS_PATH):
-        return positions, cash
-    with open(FILLS_PATH, newline="") as f:
-        for row in csv.DictReader(f):
-            shares = float(row["shares"])
-            dollars = float(row["dollars"])
-            if row["side"] == "buy":
-                positions[row["ticker"]] = positions.get(row["ticker"], 0.0) + shares
-                cash -= dollars
-            else:
-                positions[row["ticker"]] = positions.get(row["ticker"], 0.0) - shares
-                cash += dollars
-    return {t: s for t, s in positions.items() if s > 1e-9}, cash
-
-
-def append_fill(ticker: str, side: str, shares: float, price: float) -> None:
-    os.makedirs(LIVE_DIR, exist_ok=True)
-    new = not os.path.exists(FILLS_PATH)
-    with open(FILLS_PATH, "a", newline="") as f:
-        w = csv.writer(f)
-        if new:
-            w.writerow(["logged_at", "ticker", "side", "shares", "price", "dollars"])
-        w.writerow(
-            [
-                datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                ticker,
-                side,
-                f"{shares:.6f}",
-                f"{price:.4f}",
-                f"{shares * price:.2f}",
-            ]
-        )
+    return ledger().positions_and_cash()
 
 
 # --- data ---
@@ -282,42 +257,21 @@ def cmd_event(ticker: str) -> None:
     print("\nbuy from cash; tonight's daily sweep reconciles the rest.")
 
 
-def cmd_fill(ticker: str, side: str, shares: str, price: str) -> None:
+def cmd_fill(ticker: str, side: str, shares: str, price: str, source: str = "manual") -> None:
     side = side.lower()
     if side not in ("buy", "sell"):
         sys.exit("side must be buy or sell")
-    append_fill(ticker.upper(), side, float(shares), float(price))
+    ledger().append_fill(ticker.upper(), side, float(shares), float(price), source)
     positions, cash = load_positions()
     held = positions.get(ticker.upper(), 0.0)
-    print(f"logged. {ticker.upper()} position now {held:.4f} sh, cash ${cash:,.2f}.")
-
-
-def load_cost_basis() -> dict[str, float]:
-    """Ticker -> open-position cost basis (average-cost method: sells reduce
-    basis proportionally, matching the backtest's accounting)."""
-    shares: dict[str, float] = {}
-    basis: dict[str, float] = {}
-    if not os.path.exists(FILLS_PATH):
-        return basis
-    with open(FILLS_PATH, newline="") as f:
-        for row in csv.DictReader(f):
-            t = row["ticker"]
-            qty, dollars = float(row["shares"]), float(row["dollars"])
-            if row["side"] == "buy":
-                shares[t] = shares.get(t, 0.0) + qty
-                basis[t] = basis.get(t, 0.0) + dollars
-            elif shares.get(t, 0.0) > 1e-9:
-                frac = min(qty / shares[t], 1.0)
-                basis[t] = basis.get(t, 0.0) * (1 - frac)
-                shares[t] -= qty
-    return basis
+    print(f"logged to Neon. {ticker.upper()} position now {held:.4f} sh, cash ${cash:,.2f}.")
 
 
 def cmd_status() -> None:
     today = date.today()
     weights, detail = compute_weights(today)
     positions, cash = load_positions()
-    basis = load_cost_basis()
+    basis = ledger().cost_basis()
     settings = load_settings()
     closes = last_closes(set(weights) | set(positions))
     mv = {t: positions[t] * closes[t] for t in positions if t in closes}

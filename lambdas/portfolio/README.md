@@ -33,10 +33,10 @@ it makes the shadow-sim (model-with-perfect-fills vs. actual fills)
 reconstructable after the fact from recorded intent + `live_fills`, so that
 comparison is a later reporting query, not a live parallel system.
 
-## Local validation (no prod writes)
+## Local validation (read-only)
 
-The daily sweep has a dry-run that uses the phase-1 CSV ledger and skips all
-Neon writes / Pushover — it reproduces `live.py daily` exactly:
+The daily sweep has a dry-run that reads the Neon ledger but skips all writes /
+Pushover — it prints exactly the ticket `live.py daily` produces:
 
 ```bash
 cd trade-strategy
