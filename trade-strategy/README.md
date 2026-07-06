@@ -59,6 +59,17 @@ Data notes:
   news events + purchase disclosures on a ticker with signal level >= 1), not
   just alertable new/upgrade moments — repeat events reset/stack the decay
   clock. `signal_moments.csv` remains the outcome-ledger replica.
+- **Level algo v2 (deployed 2026-07-05): event-time convergence.** Events that
+  aged out of the 60-day knowable window are revived for level computation if
+  they HAPPENED within 60 days of a still-active event's happened date —
+  convergence is about his actions relating to each other, not to his filing
+  dates (a Feb buy + Feb endorsement disclosed in May is convergence on
+  disclosure day). Decay stays on the knowable clock. Implemented identically
+  in `signals.py` and the prod signal-emitter (parity: 363 reconstructed
+  moments both sides). Effect on archive: NVDA's 5/8 debut L1→L2, PLTR
+  upgrades to L3 on 6/25; live signals PLTR/AAPL→L3, NVDA/INTC→L2 (refreshed
+  silently). Chosen config under v2: 2026 +3.28% (was +2.88%), ext +55.41%
+  (was +54.50%).
 
 ## Results — §9 matrix (48 configs/window: 24 perms × flat vs level-scaled B)
 

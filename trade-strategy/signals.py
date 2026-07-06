@@ -46,6 +46,15 @@ def event_instant_ms(e: Event) -> int:
     return _parse_iso_ms(event_instant(e))
 
 
+def event_happened_ms(e: Event) -> int:
+    """When the action itself occurred (transaction date for trades, post time
+    for posts) — as opposed to when it became publicly knowable. Convergence
+    is judged on this clock; alerting/decay stay on the knowable clock."""
+    if e.posted_at and len(e.posted_at) > 10:
+        return _parse_iso_ms(e.posted_at.replace("Z", "+00:00"))
+    return _parse_iso_ms(f"{e.event_date}T00:00:00+00:00")
+
+
 def net_position(events: list[Event]) -> float:
     """Sum of purchase midpoints minus sale midpoints (shared/signals.ts)."""
     net = 0.0
@@ -115,17 +124,31 @@ def _flags(events: list[Event]) -> dict:
 def determine_level(events: list[Event], as_of_ms: int) -> int:
     """Signal level at as_of_ms, counting only events knowable by then.
 
-    Levels 2+ require events inside the trailing SIGNAL_WINDOW_DAYS window;
-    tickers with any older history keep an all-time floor of L1.
+    Levels 2+ require events inside the trailing SIGNAL_WINDOW_DAYS window on
+    the knowable clock — plus REVIVED events: ones that aged out of that
+    window but HAPPENED within SIGNAL_WINDOW_DAYS of a still-active event's
+    happened date. Convergence is about his actions relating to each other,
+    not to his filing dates (e.g. buy Feb 10 + endorse Feb 19, disclosed
+    May 8, is convergence on disclosure day even though the endorsement is
+    stale on the knowable clock by then). Tickers with any older history keep
+    an all-time floor of L1.
     """
+    window_ms = SIGNAL_WINDOW_DAYS * 24 * 60 * 60 * 1000
     knowable = [e for e in events if event_instant_ms(e) <= as_of_ms]
     if not knowable:
         return 0
 
-    cutoff = as_of_ms - SIGNAL_WINDOW_DAYS * 24 * 60 * 60 * 1000
+    cutoff = as_of_ms - window_ms
     active = [e for e in knowable if event_instant_ms(e) >= cutoff]
+    active_happened = [event_happened_ms(e) for e in active]
+    revived = [
+        e
+        for e in knowable
+        if event_instant_ms(e) < cutoff
+        and any(abs(event_happened_ms(e) - h) <= window_ms for h in active_happened)
+    ]
 
-    active_level = compute_level(**_flags(active))
+    active_level = compute_level(**_flags(active + revived))
     all_time_level = compute_level(**_flags(knowable))
     return max(active_level, min(all_time_level, 1))
 

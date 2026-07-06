@@ -515,23 +515,21 @@ def main() -> None:
     all_tickers = set(by_ticker) | {"QQQ", "SPY"}
     prices = load_prices(all_tickers)
 
-    # Universe width test on the chosen default (tiered, level-scaled
-    # 0.5/1/1.5/2, reset, B=1.0, D=90): top-20 vs top-30 held names.
+    # Chosen strategy (v1 of the live config): tiered, level-scaled
+    # 0.5/1/1.5/2, reset stacking, B=1.0, D=90 — both windows.
     level_scale = {1: 0.5, 2: 1.0, 3: 1.5, 4: 2.0}
 
     configs = []
     for window_tag, start in (("2026", None), ("ext", "2025-06-16")):
-        for n in (20, 30):
-            kw = {"start": start} if start else {}
-            configs.append(
-                Config(
-                    name=f"{window_tag}-top{n}",
-                    level_b_scale=level_scale,
-                    stack_mode="reset",
-                    max_held=n,
-                    **kw,
-                )
+        kw = {"start": start} if start else {}
+        configs.append(
+            Config(
+                name=f"{window_tag}-chosen",
+                level_b_scale=level_scale,
+                stack_mode="reset",
+                **kw,
             )
+        )
 
     results = []
     for cfg in configs:
@@ -544,7 +542,7 @@ def main() -> None:
             f"{len(r.trades)} trades"
         )
 
-    write_outputs(results, trades_config="2026-top20")
+    write_outputs(results, trades_config="2026-chosen")
     print(f"\nWrote {OUT_DIR}/summary.csv and trades.csv")
 
 
