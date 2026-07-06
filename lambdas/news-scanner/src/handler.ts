@@ -283,17 +283,20 @@ async function analyzeCatalyst(article: Article, tracked: TrackedTicker[]): Prom
     messages: [
       {
         role: "user",
-        content: `Analyze this news article for concrete, factual events involving GOVERNMENT ACTION or TRUMP-RELATED activity affecting any of these companies: ${tickerList}
+        content: `Analyze this news article for concrete, factual events involving U.S. FEDERAL GOVERNMENT ACTION or TRUMP-RELATED activity affecting any of these companies: ${tickerList}
 
-Only flag articles where a SPECIFIC GOVERNMENT OR TRUMP-RELATED EVENT HAS ALREADY HAPPENED OR BEEN OFFICIALLY ANNOUNCED. Examples:
-- A government contract has been awarded to the company
-- An executive order or policy change benefits or impacts the company
-- A regulatory approval or ruling has been issued affecting the company
+SCOPE — federal only: only U.S. federal-level action counts — the President or his administration, Congress, or federal agencies/courts (e.g. SEC, FTC, DOJ, FDA, DoD, FCC, federal courts). State, regional, and local government activity (state legislatures, governors, city/county governments, state courts, state attorneys general) does NOT qualify, even when it directly involves one of these companies.
+
+Only flag articles where a SPECIFIC FEDERAL GOVERNMENT OR TRUMP-RELATED EVENT HAS ALREADY HAPPENED OR BEEN OFFICIALLY ANNOUNCED. Examples:
+- A federal government contract has been awarded to the company
+- A federal executive order, law, or policy change benefits or impacts the company
+- A federal regulatory approval or ruling has been issued affecting the company
 - A tariff, trade deal, or sanctions action impacts the company
 - Trump or his administration has taken action involving the company
-- A military or defense procurement decision has been made
+- A federal military or defense procurement decision has been made
 
 Do NOT flag:
+- State, regional, or local government action (state legislatures, governors, city/county councils, state courts, or state attorneys general). Only U.S. FEDERAL-level action counts.
 - Investigations or speculative endeavours that may not have any impact on a company.
 - Commentary or opinion that relates to a copany.
 - Political events that are not direct governmental policies or orders.
