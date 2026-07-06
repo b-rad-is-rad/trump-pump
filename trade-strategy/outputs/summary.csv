@@ -1,3 +1,3 @@
 config,strategy_after_tax_return,qqq_after_tax_return,spy_after_tax_return,max_drawdown,annualized_turnover,total_tax,total_spread_cost,num_trades
-2026-chosen,0.0328,0.0155,0.0127,0.0875,12.75,164.18,59.89,65
-ext-chosen,0.5541,0.2974,0.2182,0.1407,4.36,2770.31,121.21,128
+2026-chosen,0.0383,0.0155,0.0127,0.0890,11.60,191.33,58.30,63
+ext-chosen,0.5809,0.2974,0.2182,0.1407,4.17,2904.43,122.31,133

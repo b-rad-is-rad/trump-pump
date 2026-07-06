@@ -5,7 +5,7 @@ Rules-based model portfolio for trump-pump.lol. Event-driven weighting over a un
 ## 1. Universe Construction
 
 - **Held names:** Trump's top ~20 stock holdings by disclosed size, sourced from federal financial disclosures (278-T transactions and annual 278 holdings schedules).
-- **Endorsement-only names:** Tickers Trump has publicly endorsed but is not known to hold (e.g., $C at time of endorsement). These enter the universe with a synthetic base score (see §2).
+- **Endorsement-only names:** Tickers Trump has publicly endorsed that are not in the held top-20 (e.g., $C at time of endorsement, or a small sub-cutoff holding like PLTR). These enter the universe with a synthetic base score (see §2). (Amended July 2026: originally "not known to hold," which perversely ejected endorsed names the moment a small buy pushed their net positive — the strategy sold PLTR on its L3 upgrade.)
 - Universe membership changes only when a new disclosure drops or a new endorsement occurs. Mechanical rule, no discretion.
 - **Exclusions (settled July 2026):**
   - **ETFs and index/bond funds** — money parked in SPY/VOO/etc. carries no stock-selection signal.

@@ -114,11 +114,13 @@ def universe_asof(
 
     scores = {t: base_score(n, tiered) for t, n in held}
 
+    # Endorsement entry: endorsed names not already in the held top-20 get the
+    # synthetic base — including small holders below the cutoff (e.g. a +$375K
+    # net with an L3 convergence). Requiring "not known to hold" perversely
+    # ejected names the moment a small buy pushed their net positive.
     for ticker, events in by_ticker.items():
-        if ticker in excluded:
+        if ticker in scores or ticker in excluded:
             continue
-        if nets.get(ticker, 0) > 0:
-            continue  # known holder — either in held set or excluded entirely
         if any(
             e.event_type == "endorsement" and event_instant_ms(e) <= as_of_ms
             for e in events

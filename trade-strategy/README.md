@@ -70,6 +70,12 @@ Data notes:
   upgrades to L3 on 6/25; live signals PLTR/AAPL→L3, NVDA/INTC→L2 (refreshed
   silently). Chosen config under v2: 2026 +3.28% (was +2.88%), ext +55.41%
   (was +54.50%).
+- **Endorsement-entry fix (spec §1 amendment, July 2026):** endorsement-only
+  entry now means "endorsed and not in the held top-20" instead of "not known
+  to hold" — the old rule ejected PLTR from the universe on the very filing
+  that upgraded it to L3 (small buys flipped its net positive). With the fix
+  the chosen config improves again: **2026 +3.83%, ext +58.09%** — every
+  L2+ signal on an endorsed name is now expressible in the portfolio.
 
 ## Results — §9 matrix (48 configs/window: 24 perms × flat vs level-scaled B)
 
