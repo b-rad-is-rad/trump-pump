@@ -8,6 +8,7 @@ import {
   escapeHtml,
 } from "../../shared/email";
 import { calculateNetPosition, formatTradeRange } from "../../shared/signals";
+import { fetchPrice } from "../../shared/ticker";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -35,7 +36,7 @@ interface SignalGenMessage {
   suppressEmail?: boolean;
 }
 
-interface EventRecord {
+export interface EventRecord {
   ticker: string;
   sort_key: string;
   event_type: string;
@@ -86,7 +87,16 @@ async function getAllEvents(ticker: string): Promise<EventRecord[]> {
 
 // --- Signal Level Algorithm ---
 
-function determineSignalLevel(events: EventRecord[]): SignalResult | null {
+// asOfMs makes the algorithm replayable: the outcome-ledger backfill evaluates
+// past moments, so events not yet publicly knowable at asOf are excluded and
+// the decay window is measured from asOf instead of now.
+export function determineSignalLevel(
+  allEvents: EventRecord[],
+  asOfMs: number = Date.now()
+): SignalResult | null {
+  const events = allEvents.filter(
+    (e) => new Date(eventInstant(e)).getTime() <= asOfMs
+  );
   if (events.length === 0) return null;
 
   const ticker = events[0].ticker;
@@ -113,7 +123,7 @@ function determineSignalLevel(events: EventRecord[]): SignalResult | null {
   const hasBuy = netPosition > 0;
   const hasTrades = tradeEvents.length > 0;
 
-  const cutoff = Date.now() - SIGNAL_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const cutoff = asOfMs - SIGNAL_WINDOW_DAYS * 24 * 60 * 60 * 1000;
   const isActive = (e: EventRecord) => new Date(eventInstant(e)).getTime() >= cutoff;
   const activeEndorsements = endorsements.filter(isActive);
   const activeTrades = tradeEvents.filter(isActive);
@@ -291,7 +301,7 @@ function computeLevel(f: LevelFlags): number {
 // public until the 278-T was filed, so freshness keyed on it would backdate
 // brand-new disclosures. Posts use the full posted_at timestamp; everything
 // else falls back to event_date at UTC midnight.
-function eventInstant(e: EventRecord): string {
+export function eventInstant(e: EventRecord): string {
   if (e.event_type === "stock_purchase" || e.event_type === "stock_sell") {
     const fileDate = e.event_details?.file_date;
     if (typeof fileDate === "string" && fileDate.length >= 10) {
@@ -444,6 +454,39 @@ async function upsertSignal(
   const upgraded = !isNew && prevLevel != null && signal.level > prevLevel;
 
   return { isNew, upgraded };
+}
+
+// --- Outcome Ledger ---
+
+// Immutable snapshot of the signal at each alertable moment (new or upgraded).
+// The nightly outcome-tracker fills in forward prices so signal classes can be
+// graded against what a subscriber acting on the alert could have captured.
+// Entry prices are best-effort here; the tracker backfills any it finds null.
+// Never throws: the ledger must not be able to block an alert.
+async function recordSnapshot(
+  databaseUrl: string,
+  ticker: string,
+  signal: SignalResult,
+  kind: "new" | "upgrade"
+): Promise<void> {
+  try {
+    const [entryPrice, spyEntryPrice] = await Promise.all([
+      fetchPrice(ticker),
+      fetchPrice("SPY"),
+    ]);
+
+    const sql = neon(databaseUrl);
+    await sql`
+      INSERT INTO signal_snapshots
+        (ticker, level, trigger, kind, emitted_at, source_event_keys, entry_price, spy_entry_price)
+      VALUES
+        (${ticker}, ${signal.level}, ${signal.trigger}, ${kind}, NOW(),
+         ${JSON.stringify(signal.sourceEventKeys)}, ${entryPrice}, ${spyEntryPrice})
+    `;
+    console.log(`Snapshot recorded: ${ticker} L${signal.level} (${kind}) entry=${entryPrice}`);
+  } catch (err) {
+    console.error(`Snapshot insert failed for ${ticker} (non-fatal):`, err);
+  }
 }
 
 // --- Pushover ---
@@ -613,6 +656,7 @@ async function evaluateSignal(
 
   // Only notify for new or upgraded signals
   if (isNew || upgraded) {
+    await recordSnapshot(databaseUrl, ticker, signal, isNew ? "new" : "upgrade");
     if (signal.level >= 2) {
       await sendPushoverAlert(ticker, signal, testMode);
     }

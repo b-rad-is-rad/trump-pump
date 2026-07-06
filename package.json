@@ -8,17 +8,20 @@
     "build:news-scanner": "esbuild lambdas/news-scanner/src/handler.ts --bundle --platform=node --target=node22 --outfile=dist/news-scanner/handler.js --external:@aws-sdk/*",
     "build:signal-emitter": "esbuild lambdas/signal-emitter/src/handler.ts --bundle --platform=node --target=node22 --outfile=dist/signal-emitter/handler.js --external:@aws-sdk/*",
     "build:disclosure-scraper": "esbuild lambdas/disclosure-scraper/src/handler.ts --bundle --platform=node --target=node22 --outfile=dist/disclosure-scraper/handler.js --external:@aws-sdk/*",
-    "build": "npm run build:scanner && npm run build:filing-processor && npm run build:news-scanner && npm run build:signal-emitter && npm run build:disclosure-scraper",
+    "build:outcome-tracker": "esbuild lambdas/outcome-tracker/src/handler.ts --bundle --platform=node --target=node22 --outfile=dist/outcome-tracker/handler.js --external:@aws-sdk/*",
+    "build": "npm run build:scanner && npm run build:filing-processor && npm run build:news-scanner && npm run build:signal-emitter && npm run build:disclosure-scraper && npm run build:outcome-tracker",
     "package:scanner": "npm run build:scanner && cd dist/scanner && zip -r ../../terraform/scanner.zip handler.js",
     "package:filing-processor": "npm run build:filing-processor && cd dist/filing-processor && zip -r ../../terraform/filing-processor.zip handler.js",
     "package:news-scanner": "npm run build:news-scanner && cd dist/news-scanner && zip -r ../../terraform/news-scanner.zip handler.js",
     "package:signal-emitter": "npm run build:signal-emitter && cd dist/signal-emitter && zip -r ../../terraform/signal-emitter.zip handler.js",
     "package:disclosure-scraper": "npm run build:disclosure-scraper && cd dist/disclosure-scraper && zip -r ../../terraform/disclosure-scraper.zip handler.js",
-    "package": "npm run package:scanner && npm run package:filing-processor && npm run package:news-scanner && npm run package:signal-emitter && npm run package:disclosure-scraper",
+    "package:outcome-tracker": "npm run build:outcome-tracker && cd dist/outcome-tracker && zip -r ../../terraform/outcome-tracker.zip handler.js",
+    "package": "npm run package:scanner && npm run package:filing-processor && npm run package:news-scanner && npm run package:signal-emitter && npm run package:disclosure-scraper && npm run package:outcome-tracker",
     "test:local": "esbuild lambdas/scanner/src/local-test.ts --bundle --platform=node --target=node22 --outfile=dist/scanner/local-test.js --external:@aws-sdk/* && node dist/scanner/local-test.js",
     "test:dell": "esbuild lambdas/scanner/src/test-dell.ts --bundle --platform=node --target=node22 --outfile=dist/scanner/test-dell.js --external:@aws-sdk/* && node dist/scanner/test-dell.js",
     "test:no-stock": "esbuild lambdas/scanner/src/test-no-stock.ts --bundle --platform=node --target=node22 --outfile=dist/scanner/test-no-stock.js --external:@aws-sdk/* && node dist/scanner/test-no-stock.js",
-    "backfill:net-position": "esbuild scripts/backfill-net-position.ts --bundle --platform=node --target=node22 --outfile=dist/scripts/backfill-net-position.js --external:@aws-sdk/* && node dist/scripts/backfill-net-position.js"
+    "backfill:net-position": "esbuild scripts/backfill-net-position.ts --bundle --platform=node --target=node22 --outfile=dist/scripts/backfill-net-position.js --external:@aws-sdk/* && node dist/scripts/backfill-net-position.js",
+    "backfill:signal-snapshots": "esbuild scripts/backfill-signal-snapshots.ts --bundle --platform=node --target=node22 --outfile=dist/scripts/backfill-signal-snapshots.js --external:@aws-sdk/* && node dist/scripts/backfill-signal-snapshots.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
