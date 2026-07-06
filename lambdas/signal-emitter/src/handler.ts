@@ -1,5 +1,6 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { SQSClient, SendMessageCommand } from "@aws-sdk/client-sqs";
 import { getSSMParam } from "../../shared/ssm";
 import { neon } from "@neondatabase/serverless";
 import {
@@ -11,10 +12,16 @@ import { calculateNetPosition, formatTradeRange } from "../../shared/signals";
 import { fetchPrice } from "../../shared/ticker";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const sqs = new SQSClient({});
 
 const SSM_PREFIX = "/trump-pump";
 const SITE_URL = "https://trump-pump.lol";
 const EVENTS_TABLE = process.env.EVENTS_TABLE || "trump-pump-events";
+// Phase-2 trade automation: when set, L2+ non-filing new/upgrades are forwarded
+// to the trade-gen queue so the trade-emitter Lambda can compute an intraday
+// buy-from-cash entry. Filing-driven signals (suppressEmail) route to the
+// daily sweep instead, and never reach here.
+const TRADE_QUEUE_URL = process.env.TRADE_QUEUE_URL;
 
 // Events older than this (measured from when they became publicly knowable)
 // stop counting toward levels 2+, so convergence means events actually
@@ -652,6 +659,34 @@ async function sendEmailNotifications(
   });
 }
 
+// --- Trade automation fan-out (phase 2) ---
+
+// Forward an alertable, non-filing L2+ signal to the trade-gen queue. The
+// trade-emitter Lambda decides whether the ticker is in the model universe and
+// computes the buy — the emitter stays portfolio-unaware. No-op if the queue
+// isn't configured (e.g. before phase 2 is deployed) or in test mode.
+async function forwardToTradeQueue(
+  ticker: string,
+  signal: SignalResult
+): Promise<void> {
+  if (!TRADE_QUEUE_URL) return;
+  try {
+    await sqs.send(
+      new SendMessageCommand({
+        QueueUrl: TRADE_QUEUE_URL,
+        MessageBody: JSON.stringify({
+          ticker,
+          level: signal.level,
+          trigger: signal.trigger,
+        }),
+      })
+    );
+    console.log(`${ticker}: forwarded L${signal.level} to trade-gen queue`);
+  } catch (err) {
+    console.error(`${ticker}: trade-gen forward failed: ${err}`);
+  }
+}
+
 // --- Main ---
 
 async function evaluateSignal(
@@ -689,6 +724,12 @@ async function evaluateSignal(
     // email sent by the filing-processor, so skip the per-ticker email here.
     if (!suppressEmail) {
       await sendEmailNotifications(ticker, signal, testMode);
+    }
+    // Phase-2 trade automation: accelerate an intraday entry for L2+ signals
+    // driven by news (not filings — suppressEmail marks those, and they route
+    // through the nightly daily sweep). Never in test mode.
+    if (signal.level >= 2 && !suppressEmail && !testMode) {
+      await forwardToTradeQueue(ticker, signal);
     }
   }
 }
