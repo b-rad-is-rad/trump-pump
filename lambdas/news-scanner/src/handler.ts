@@ -51,6 +51,11 @@ interface HaikuResult {
   signal_rating: number;
   reasoning: string;
   event_date: string;
+  // Catalyst direction for the company's stock. Only "bullish" catalysts bump
+  // the signal level — a catalyst is a *positive* pump event by definition, so
+  // bearish/neutral government action (fines, adverse rulings, compliance
+  // burdens) must not raise the level. Absent on endorsement/macro results.
+  direction?: "bullish" | "bearish" | "neutral";
 }
 
 // --- RSS Parsing ---
@@ -321,6 +326,7 @@ Respond in JSON only (no markdown, no code fences):
   "ticker": "SYMBOL" or null,
   "company_name": "Company Name" or null,
   "signal_rating": 1-3,
+  "direction": "bullish" | "bearish" | "neutral",
   "reasoning": "brief factual summary of what happened",
   "event_date": "YYYY-MM-DD"
 }
@@ -330,7 +336,13 @@ Rating scale:
 2 = Significant development (major contract, surprising regulatory action)
 3 = Transformative event (massive deal, landmark ruling, major policy shift)
 
-IMPORTANT: The "reasoning" field must be a neutral, factual summary of what happened. Do NOT include any opinion on whether the event is bullish, bearish, or how it might affect stock prices. Simply describe the event itself.
+"direction" — the event's likely effect on the company's stock/business:
+- "bullish" — favorable (contract won, favorable ruling, beneficial policy, sanctions relief on a rival, deregulation helping the company)
+- "bearish" — adverse (fine/penalty, antitrust or unfavorable ruling, new compliance burden, tariff/sanctions hitting the company, forced divestiture)
+- "neutral" — unclear or no directional read
+Judge direction honestly; a new regulatory burden or adverse ruling is "bearish" even if it's a major event.
+
+IMPORTANT: The "reasoning" field must be a neutral, factual summary of what happened — no opinion or price speculation in the prose. The bullish/bearish judgment goes ONLY in the "direction" field, not the reasoning.
 
 If the article is speculative, opinion-based, or does not describe a concrete event, set is_signal to false.
 
@@ -520,6 +532,14 @@ export async function handler(): Promise<void> {
 
         if (!result.is_signal || !result.ticker || result.event_types.length === 0) {
           console.log(`  -> No catalyst`);
+          continue;
+        }
+
+        // A catalyst bumps the signal level UP, so only bullish (favorable)
+        // events qualify. Bearish/neutral government action must not raise the
+        // position — this system is long-only and has no bearish handling.
+        if (result.direction !== "bullish") {
+          console.log(`  -> Catalyst is ${result.direction ?? "undirected"}, not bullish — skipping`);
           continue;
         }
 
