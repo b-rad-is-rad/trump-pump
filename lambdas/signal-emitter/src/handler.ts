@@ -148,11 +148,17 @@ export function determineSignalLevel(
   const countedEndorsements = endorsements.filter(isCounted);
   const countedTrades = tradeEvents.filter(isCounted);
 
+  // Only STRONG endorsements (a directive, concrete policy action, or firm
+  // commitment) escalate a signal's level. Weak endorsements — vague praise and
+  // credit-taking — still keep the ticker in the feed at the all-time L1 floor,
+  // but never drive it to L2+ or convergence on their own. See isStrongEndorsement.
+  const countedStrongEndorsements = countedEndorsements.filter(isStrongEndorsement);
+
   const activeLevel = computeLevel({
     hasBuy: calculateNetPosition(countedTrades) > 0,
     hasTrades: countedTrades.length > 0,
-    hasEndorsement: countedEndorsements.length > 0,
-    multipleEndorsements: countedEndorsements.length > 1,
+    hasEndorsement: countedStrongEndorsements.length > 0,
+    multipleEndorsements: countedStrongEndorsements.length > 1,
     hasVisit: visits.some(isCounted),
     hasMacro: macroEvents.some(isCounted),
     hasCatalyst: catalysts.some(isCounted),
@@ -279,6 +285,27 @@ interface LevelFlags {
   hasVisit: boolean;
   hasMacro: boolean;
   hasCatalyst: boolean;
+}
+
+// Speech acts that carry a tradeable directive, a concrete policy action, or a
+// firm forward commitment. Set by the scanner on each endorsement event.
+const STRONG_SPEECH_ACTS = new Set(["directive", "policy_action", "commitment"]);
+
+// A "strong" endorsement is one whose speech act historically moves the stock:
+// a directive ("go buy a Dell"), a concrete policy action, or a firm commitment.
+// Vague praise and credit-taking ("thanks Micron", "tariffs at work") are weak —
+// they keep the ticker in the feed but must not escalate a signal on their own.
+//
+// Newer events carry `speech_act`; if absent we fall back to `conviction` (>= 2
+// is strong). Legacy events predate both fields — those are treated as strong to
+// preserve prior behavior until they are re-scored by a backfill.
+function isStrongEndorsement(e: EventRecord): boolean {
+  const d = e.event_details as Record<string, unknown>;
+  const act = d.speech_act;
+  if (typeof act === "string") return STRONG_SPEECH_ACTS.has(act);
+  const conviction = Number(d.conviction);
+  if (Number.isFinite(conviction) && conviction > 0) return conviction >= 2;
+  return true;
 }
 
 function computeLevel(f: LevelFlags): number {
