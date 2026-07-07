@@ -73,6 +73,10 @@ interface SignalResult {
   hasStock: boolean;
   hasEndorsement: boolean;
   netPosition: number;
+  // Speech act + conviction of the endorsement that drove the signal (null when
+  // the signal is not endorsement-driven, or for legacy events predating them).
+  speechAct: string | null;
+  conviction: number | null;
 }
 
 // --- Event Fetching ---
@@ -257,6 +261,21 @@ export function determineSignalLevel(
   const sourceEventKeys = allRelevant.map((e) => `${e.ticker}#${e.sort_key}`);
   const sourceEvents = allRelevant.map(buildSourceEvent);
 
+  // Attribute the snapshot to the DRIVING endorsement: the highest-conviction
+  // counted endorsement, tie-broken by recency. Weak praise is included on
+  // purpose — the ledger needs those rows to learn whether praise ever pays.
+  const drivingEndorsement = [...countedEndorsements].sort((a, b) => {
+    const ca = Number((a.event_details as any).conviction) || 0;
+    const cb = Number((b.event_details as any).conviction) || 0;
+    if (cb !== ca) return cb - ca;
+    return new Date(eventInstant(b)).getTime() - new Date(eventInstant(a)).getTime();
+  })[0];
+  const speechAct =
+    (drivingEndorsement?.event_details as any)?.speech_act ?? null;
+  const conviction = drivingEndorsement
+    ? Number((drivingEndorsement.event_details as any).conviction) || null
+    : null;
+
   // Extract company name from any event that has it
   const companyName = allRelevant
     .map((e) => e.event_details.company_name ?? e.event_details.description)
@@ -274,6 +293,8 @@ export function determineSignalLevel(
     hasStock: hasTrades,
     hasEndorsement,
     netPosition,
+    speechAct,
+    conviction,
   };
 }
 
@@ -537,10 +558,11 @@ async function recordSnapshot(
     const sql = neon(databaseUrl);
     await sql`
       INSERT INTO signal_snapshots
-        (ticker, level, trigger, kind, emitted_at, source_event_keys, entry_price, spy_entry_price)
+        (ticker, level, trigger, kind, emitted_at, source_event_keys, entry_price, spy_entry_price, speech_act, conviction)
       VALUES
         (${ticker}, ${signal.level}, ${signal.trigger}, ${kind}, NOW(),
-         ${JSON.stringify(signal.sourceEventKeys)}, ${entryPrice}, ${spyEntryPrice})
+         ${JSON.stringify(signal.sourceEventKeys)}, ${entryPrice}, ${spyEntryPrice},
+         ${signal.speechAct}, ${signal.conviction})
     `;
     console.log(`Snapshot recorded: ${ticker} L${signal.level} (${kind}) entry=${entryPrice}`);
   } catch (err) {
