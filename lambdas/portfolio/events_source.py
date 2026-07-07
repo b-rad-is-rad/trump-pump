@@ -29,6 +29,8 @@ def fetch_events() -> dict[str, list[Event]]:
                 amount_range_min=float(d.get("amount_range_min") or 0),
                 amount_range_max=float(d.get("amount_range_max") or 0),
                 description=str(d["description"]) if d.get("description") else None,
+                speech_act=str(d["speech_act"]) if d.get("speech_act") else None,
+                conviction=int(d["conviction"]) if d.get("conviction") is not None else None,
             )
             by_ticker.setdefault(e.ticker, []).append(e)
         if "LastEvaluatedKey" not in resp:

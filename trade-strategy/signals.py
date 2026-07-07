@@ -26,6 +26,29 @@ class Event:
     amount_range_min: float = 0.0
     amount_range_max: float = 0.0
     description: str | None = None
+    speech_act: str | None = None
+    conviction: int | None = None
+
+
+# Speech acts that carry a tradeable directive, a concrete policy action, or a
+# firm forward commitment. Mirrors STRONG_SPEECH_ACTS in the signal-emitter.
+STRONG_SPEECH_ACTS = {"directive", "policy_action", "commitment"}
+
+
+def is_strong_endorsement(e: Event) -> bool:
+    """Whether an endorsement's speech act historically moves the stock — a
+    directive, a concrete policy action, or a firm commitment. Vague praise and
+    credit-taking are weak. Mirrors isStrongEndorsement in the signal-emitter.
+
+    Newer events carry speech_act; if absent, fall back to conviction (>= 2 is
+    strong). Legacy events predate both — treated as strong to preserve prior
+    behavior until re-scored.
+    """
+    if isinstance(e.speech_act, str):
+        return e.speech_act in STRONG_SPEECH_ACTS
+    if e.conviction is not None and e.conviction > 0:
+        return e.conviction >= 2
+    return True
 
 
 def _parse_iso_ms(s: str) -> int:
@@ -107,8 +130,10 @@ def compute_level(
     return level
 
 
-def _flags(events: list[Event]) -> dict:
+def _flags(events: list[Event], strong_only: bool = False) -> dict:
     endorsements = [e for e in events if e.event_type == "endorsement"]
+    if strong_only:
+        endorsements = [e for e in endorsements if is_strong_endorsement(e)]
     trades = [e for e in events if e.event_type in ("stock_purchase", "stock_sell")]
     return {
         "has_buy": net_position(trades) > 0,
@@ -148,7 +173,11 @@ def determine_level(events: list[Event], as_of_ms: int) -> int:
         and any(abs(event_happened_ms(e) - h) <= window_ms for h in active_happened)
     ]
 
-    active_level = compute_level(**_flags(active + revived))
+    # Only STRONG endorsements escalate the active level (directive/policy/
+    # commitment); weak praise still holds the all-time L1 floor but never drives
+    # L2+ or convergence on its own. Mirrors the signal-emitter's countedStrong
+    # split: active uses strong-only, the floor uses all endorsements.
+    active_level = compute_level(**_flags(active + revived, strong_only=True))
     all_time_level = compute_level(**_flags(knowable))
     return max(active_level, min(all_time_level, 1))
 
@@ -200,6 +229,8 @@ def load_events(csv_path: str) -> dict[str, list[Event]]:
                 amount_range_min=float(row["amount_range_min"] or 0),
                 amount_range_max=float(row["amount_range_max"] or 0),
                 description=row.get("description") or None,
+                speech_act=row.get("speech_act") or None,
+                conviction=int(row["conviction"]) if row.get("conviction") else None,
             )
             by_ticker.setdefault(e.ticker, []).append(e)
     return by_ticker
