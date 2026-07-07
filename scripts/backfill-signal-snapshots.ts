@@ -61,6 +61,11 @@ const DDL = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_snapshots_ticker ON signal_snapshots (ticker)`,
   `CREATE INDEX IF NOT EXISTS idx_snapshots_emitted_at ON signal_snapshots (emitted_at)`,
+  // Speech act + conviction of the endorsement that drove the signal, so the
+  // outcome ledger can regress forward return on speech act. Additive/nullable;
+  // rows predating the feature (and reconstructed rows) stay null.
+  `ALTER TABLE signal_snapshots ADD COLUMN IF NOT EXISTS speech_act TEXT`,
+  `ALTER TABLE signal_snapshots ADD COLUMN IF NOT EXISTS conviction SMALLINT`,
 ];
 
 interface ReconstructedSnapshot {
