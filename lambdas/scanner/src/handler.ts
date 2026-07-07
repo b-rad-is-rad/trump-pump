@@ -18,8 +18,10 @@ interface TruthPost {
 interface StockSentiment {
   isSignal: boolean;
   eventTypes: string[];
+  speechAct: string | null;
   ticker: string | null;
-  rating: number;
+  companyName?: string | null;
+  conviction: number;
   reasoning: string;
   quote: string;
 }
@@ -64,11 +66,18 @@ async function analyzePost(post: TruthPost): Promise<StockSentiment> {
         content: `Analyze this Truth Social post by Donald Trump for stock-relevant signals.
 
 Event types (return ALL that apply):
-- "endorsement" — positive praise or endorsement of a specific publicly traded company
+- "endorsement" — a favorable statement about a specific publicly traded company
 - "visit" — announcement or mention of visiting a company, meeting with its CEO/leadership, or touring its facilities
 - "macro_bullish" — a major policy action or geopolitical event that could materially affect the US stock market (e.g., peace deals, de-escalation, tariff changes, trade deals, interest rate changes, deregulation). Use ticker "SPY" for these.
 
 A post can match multiple event types (e.g., visiting a company AND endorsing it).
+
+For each endorsement, classify the SPEECH ACT — what kind of statement it is:
+- "directive"     — a call to buy or use the company ("go buy a Dell", "everyone should use X")
+- "policy_action" — a concrete government action that changes the company's economics ("$50B award to Micron", "new tariffs on Ford's rivals"). Forward-looking.
+- "commitment"    — a deal or promise that will happen ("Toyota will build a new plant")
+- "credit_claim"  — taking credit for something that ALREADY happened ("Toyota moved to Texas — tariffs at work", "thanks for investing")
+- "praise"        — vague compliment or thanks with no action ("great company", "thank you Micron")
 
 Post: "${post.text}"
 
@@ -76,21 +85,24 @@ Respond in JSON only (no markdown, no code fences):
 {
   "isSignal": boolean,
   "eventTypes": ["endorsement", "visit", "macro_bullish"],
+  "speechAct": "directive" | "policy_action" | "commitment" | "credit_claim" | "praise" | null,
   "ticker": "SYMBOL" or null,
   "companyName": "Full Company Name" or null,
-  "rating": 1-3,
+  "conviction": 1-3,
   "reasoning": "brief factual summary of what happened",
   "quote": "the key phrase from the post"
 }
 
-Rating scale (based on significance of the event):
-1 = Casual mention or minor statement
-2 = Strong, emphatic statement with clear conviction
-3 = Major announcement or decisive action taken (e.g., deal signed, strikes cancelled, executive order issued)
+CONVICTION — how strong and decisive the statement is AS A FORWARD TRADE SIGNAL. This is NOT a measure of how confident you are that you identified the company correctly, and it is NOT a judgment of whether the news is good or bad for the stock. Score only the force of the statement:
+3 = A directive, or a concrete forward action that changes the company's economics (a call to buy/use it, a specific new government action, a newly announced deal). Decisive and tradeable.
+2 = A specific, novel, favorable claim that is not a directive but is concrete and new.
+1 = Vague praise, thanks, or credit-taking for something that already happened. Backward-looking.
+
+IMPORTANT: Taking credit for a company decision via your own policy ("Toyota moved to Texas — tariffs at work") is credit_claim and scores conviction 1. It is backward-looking, even if it sounds emphatic, unless it also contains a directive or a concrete new policy action.
 
 IMPORTANT: The "reasoning" field must be a neutral, factual summary of what Trump said or did. Do NOT include any opinion on whether the event is bullish, bearish, or how it might affect stock prices. Simply describe the event itself.
 
-If the post contains no stock-relevant signal, set isSignal to false, eventTypes to [], ticker to null, and rating to 0.
+If the post contains no stock-relevant signal, set isSignal to false, eventTypes to [], speechAct to null, ticker to null, and conviction to 0.
 
 Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ). For broad market signals, always use "SPY".`,
       },
@@ -103,7 +115,7 @@ Only identify real stock tickers that trade on major US exchanges (NYSE, NASDAQ)
   try {
     return JSON.parse(text);
   } catch {
-    return { isSignal: false, eventTypes: [], ticker: null, rating: 0, reasoning: "Failed to parse AI response", quote: "" };
+    return { isSignal: false, eventTypes: [], speechAct: null, ticker: null, conviction: 0, reasoning: "Failed to parse AI response", quote: "" };
   }
 }
 
@@ -151,7 +163,7 @@ async function sendAlert(post: TruthPost, sentiment: StockSentiment): Promise<vo
   const apiToken = await getSSMParam(`${SSM_PREFIX}/pushover-api-token`, true);
   if (!groupKey || !apiToken) throw new Error("Pushover credentials not found in SSM");
 
-  const ratingStars = "!".repeat(sentiment.rating);
+  const convictionStars = "!".repeat(sentiment.conviction);
   const price = sentiment.ticker ? await fetchStockPrice(sentiment.ticker) : null;
   const message = [
     `"${sentiment.quote}"`,
@@ -166,11 +178,11 @@ async function sendAlert(post: TruthPost, sentiment: StockSentiment): Promise<vo
     body: JSON.stringify({
       token: apiToken,
       user: groupKey,
-      title: `$${sentiment.ticker} [${sentiment.rating}/3] ${ratingStars}`,
+      title: `$${sentiment.ticker} [${sentiment.conviction}/3] ${convictionStars}`,
       message,
       url: post.url,
       url_title: "View Post",
-      priority: sentiment.rating >= 3 ? 1 : 0,
+      priority: sentiment.conviction >= 3 ? 1 : 0,
       sound: "persistent"
     }),
   });
@@ -251,8 +263,9 @@ export async function handler(): Promise<void> {
     const testSentiment: StockSentiment = {
       isSignal: true,
       eventTypes: ["endorsement"],
+      speechAct: "praise",
       ticker: "AAPL",
-      rating: 1,
+      conviction: 1,
       reasoning: "Test mode - E2E testing. Test stock price is always for $AAPL. Test URL is always Trump's latest unhinged tweet.",
       quote: "This is a test alert",
     };
@@ -289,7 +302,7 @@ export async function handler(): Promise<void> {
     console.log(`Analyzing post ${post.id}: ${post.text.substring(0, 80)}...`);
 
     const sentiment = await analyzePost(post);
-    console.log(`Result: signal=${sentiment.isSignal}, eventTypes=${sentiment.eventTypes}, ticker=${sentiment.ticker}, rating=${sentiment.rating}`);
+    console.log(`Result: signal=${sentiment.isSignal}, eventTypes=${sentiment.eventTypes}, ticker=${sentiment.ticker}, speechAct=${sentiment.speechAct}, conviction=${sentiment.conviction}`);
 
     // Validate ticker via Yahoo Finance; re-prompt AI if invalid
     if (sentiment.isSignal && sentiment.ticker && sentiment.eventTypes.length > 0) {
@@ -319,9 +332,11 @@ export async function handler(): Promise<void> {
       const sortKey = `${eventType}#${eventDate}`;
       const created = await writeEventIfNew(EVENTS_TABLE, sentiment.ticker, sortKey, eventType, eventDate, {
         source: "truth-social",
-        rating: sentiment.rating,
+        speech_act: sentiment.speechAct,
+        conviction: sentiment.conviction,
         reasoning: sentiment.reasoning,
         quote: sentiment.quote,
+        post_text: post.text,
         post_url: post.url,
         company_name: sentiment.companyName ?? null,
         price_at_event: priceAtEvent,
