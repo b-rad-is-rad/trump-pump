@@ -9,7 +9,7 @@ lands — mechanical, no discretion.
 import csv
 import re
 
-from signals import Event, event_instant_ms
+from signals import Event, event_instant_ms, is_strong_endorsement
 
 # Spec §1 exclusions: his own company and the Blue Owl BDC are ownership, not
 # trade signals; funds carry no stock-selection signal.
@@ -40,6 +40,12 @@ TIER_5M_SCORE = 8
 TIER_1M_SCORE = 5
 TIER_UNDER_1M_SCORE = 3
 ENDORSEMENT_ONLY_SCORE = 3
+# A weak endorsement (vague praise / credit-taking) still earns a universe slot
+# — tier-not-drop, mirroring the signal L1 floor — but at a reduced base so the
+# book underweights it vs a directive/policy/commitment. Swept parameter; the
+# outcome-ledger regression on speech act should eventually set it (or fold it
+# into the base entirely). A legacy endorsement (no speech_act) reads as strong.
+WEAK_ENDORSEMENT_SCORE = 2
 EQUAL_WEIGHT_SCORE = 5
 
 # Holdings below the bottom disclosure bracket ($250K) are excluded.
@@ -121,11 +127,19 @@ def universe_asof(
     for ticker, events in by_ticker.items():
         if ticker in scores or ticker in excluded:
             continue
-        if any(
-            e.event_type == "endorsement" and event_instant_ms(e) <= as_of_ms
+        endorsements = [
+            e
             for e in events
-        ):
-            scores[ticker] = ENDORSEMENT_ONLY_SCORE if tiered else EQUAL_WEIGHT_SCORE
+            if e.event_type == "endorsement" and event_instant_ms(e) <= as_of_ms
+        ]
+        if not endorsements:
+            continue
+        if not tiered:
+            scores[ticker] = EQUAL_WEIGHT_SCORE
+        elif any(is_strong_endorsement(e) for e in endorsements):
+            scores[ticker] = ENDORSEMENT_ONLY_SCORE
+        else:
+            scores[ticker] = WEAK_ENDORSEMENT_SCORE
 
     if recent_buy_entry:
         synth = ENDORSEMENT_ONLY_SCORE if tiered else EQUAL_WEIGHT_SCORE
