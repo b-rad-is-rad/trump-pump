@@ -11,7 +11,13 @@ the weighting needs.
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
-from signals import SignalMoment
+from signals import (
+    QUALIFYING_TYPES,
+    Event,
+    determine_level,
+    event_instant,
+    event_instant_ms,
+)
 
 BPS = 1e-4
 
@@ -59,9 +65,9 @@ class Config:
 # the config the CLI and Lambdas all run — versioned so any parameter change is
 # an explicit, disclosed bump (see README "Phase 2 scope").
 LIVE_CONFIG = Config(
-    name="live-v1",
+    name="live-v2",
     level_b_scale={1: 0.5, 2: 1.0, 3: 1.5, 4: 2.0},
-    stack_mode="reset",
+    stack_mode="reset",  # unused by the live-v2 boost; kept for Config parity
 )
 
 
@@ -100,39 +106,55 @@ def spread_bps(ticker: str, cfg: Config) -> float:
 
 def boost_factor(
     ticker: str,
-    moments: list[SignalMoment],
+    events: list[Event],
     as_of: date,
     cfg: Config,
     loss_sale_dates: list[date],
 ) -> float:
-    contributions = []
-    for m in moments:
-        if m.ticker != ticker:
-            continue
-        m_date = datetime.fromisoformat(m.emitted_at).date()
-        days_since = (as_of - m_date).days
-        if days_since < 0 or days_since >= cfg.decay_days:
-            continue
-        b = cfg.boost_b
-        if cfg.level_b_scale:
-            b *= cfg.level_b_scale.get(m.level, 1.0)
-        if cfg.decay_shape == "exp":
-            remaining = 0.5 ** (days_since / (cfg.decay_days / 3))
-        else:
-            remaining = 1 - days_since / cfg.decay_days
-        # §6 wash-sale rule: a moment firing within 30 days of a loss sale on
-        # this ticker gets a reduced boost so we don't buy the loss right back.
-        if any(0 <= (m_date - d).days <= cfg.wash_sale_days for d in loss_sale_dates):
-            b *= cfg.wash_sale_boost_factor
-        contributions.append((m_date, b * remaining))
+    """Boost from the ticker's CURRENT signal level, decaying from its most
+    recent qualifying event.
 
-    if not contributions:
+    live-v2: the level is recomputed every call via determine_level(as_of), so
+    convergence expiry (events aging out of SIGNAL_WINDOW_DAYS) trims the boost
+    on schedule — not only when a new event happens to arrive. This is the same
+    level the daily decay sweep writes to the signals table, so the portfolio
+    and the site now agree by construction. A weak follow-up event refreshes the
+    decay clock but cannot raise the level, so it never drives a spurious upgrade
+    or (as in the WMT 2026-07-08 incident) a spurious downgrade-triggered sell.
+
+    Supersedes v1's moment-stacking: because the level already encodes co-
+    occurring events, there is a single boost per ticker (no reset/stack choice).
+    """
+    as_of_ms = end_of_day_ms(as_of)
+    level = determine_level(events, as_of_ms)
+    if level < 1:
         return 1.0
-    if cfg.stack_mode == "reset":
-        # only the most recent event's clock counts
-        return 1.0 + max(contributions, key=lambda c: c[0])[1]
-    total = min(sum(c[1] for c in contributions), cfg.stack_cap_mult * cfg.boost_b)
-    return 1.0 + total
+
+    qualifying = [
+        e for e in events
+        if e.event_type in QUALIFYING_TYPES and event_instant_ms(e) <= as_of_ms
+    ]
+    if not qualifying:
+        return 1.0
+    anchor_date = datetime.fromisoformat(
+        event_instant(max(qualifying, key=event_instant_ms))
+    ).date()
+    days_since = (as_of - anchor_date).days
+    if days_since < 0 or days_since >= cfg.decay_days:
+        return 1.0
+
+    b = cfg.boost_b
+    if cfg.level_b_scale:
+        b *= cfg.level_b_scale.get(level, 1.0)
+    if cfg.decay_shape == "exp":
+        remaining = 0.5 ** (days_since / (cfg.decay_days / 3))
+    else:
+        remaining = 1 - days_since / cfg.decay_days
+    # §6 wash-sale rule: if the anchor event fires within 30 days of a loss sale
+    # on this ticker, damp the boost so we don't buy the loss right back.
+    if any(0 <= (anchor_date - d).days <= cfg.wash_sale_days for d in loss_sale_dates):
+        b *= cfg.wash_sale_boost_factor
+    return 1.0 + b * remaining
 
 
 # --- Normalization & caps (§4) ---
