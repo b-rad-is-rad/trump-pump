@@ -77,7 +77,7 @@ def handler(event, context):
     if not tickers:
         return {"processed": 0}
 
-    weights, detail, _ = compute_targets()
+    weights, detail = compute_targets()
     ledger = Ledger(os.environ.get("DATABASE_URL") or _ssm("neon-database-url"))
     processed = 0
     for ticker in dict.fromkeys(tickers):  # dedupe, preserve order

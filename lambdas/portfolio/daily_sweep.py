@@ -44,7 +44,7 @@ def _format_ticket(orders, equity, cash) -> str:
 
 def run(dry_run: bool = False) -> dict:
     as_of = date.today()
-    weights, detail, _ = compute_targets(as_of)
+    weights, detail = compute_targets(as_of)
 
     # The Neon ledger is the single source of truth (same store the CLI writes
     # to). Dry run reads it too, but skips the audit-trail writes and Pushover

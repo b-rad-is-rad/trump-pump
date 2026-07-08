@@ -37,8 +37,7 @@ import boto3
 import yfinance as yf
 
 from strategy import Config, boost_factor, end_of_day_ms, normalize_with_cap
-from build_signals import boost_events as build_boost_events
-from signals import Event, SignalMoment
+from signals import Event
 from universe import (
     excluded_tickers,
     load_annual_holdings,
@@ -170,15 +169,9 @@ def compute_weights(as_of: date) -> tuple[dict[str, float], dict[str, tuple[int,
         uni_events, end_of_day_ms(as_of), tiered=CFG.tiered, excluded=excluded
     )
 
-    moments = [
-        SignalMoment(ticker=t, emitted_at=instant, level=lvl, kind="event")
-        for tk, events in boost_src.items()
-        for instant, t, lvl in build_boost_events(tk, events)
-    ]
-
     raw, detail = {}, {}
     for t, score in scores.items():
-        bf = boost_factor(t, moments, as_of, CFG, [])
+        bf = boost_factor(t, boost_src.get(t, []), as_of, CFG, [])
         raw[t] = score * bf
         detail[t] = (score, bf)
     return normalize_with_cap(raw, CFG.max_weight), detail

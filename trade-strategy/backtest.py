@@ -260,7 +260,9 @@ def run_backtest(
         for t, score in scores.items():
             if last_close(t, today) is None:
                 continue  # no price data — can't trade it
-            raw[t] = score * boost_factor(t, moments, today, cfg, loss_dates.get(t, []))
+            raw[t] = score * boost_factor(
+                t, by_ticker.get(t, []), today, cfg, loss_dates.get(t, [])
+            )
         weights = normalize_with_cap(raw, cfg.max_weight)
 
         investable = equity * (1 - cfg.cash_buffer)

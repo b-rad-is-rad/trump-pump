@@ -34,6 +34,11 @@ class Event:
 # firm forward commitment. Mirrors STRONG_SPEECH_ACTS in the signal-emitter.
 STRONG_SPEECH_ACTS = {"directive", "policy_action", "commitment"}
 
+# Spec §3: the boost layer's decay clock is anchored by a qualifying EVENT —
+# news-type events and purchase disclosures, never sells. Single source of
+# truth (build_signals and strategy both import this).
+QUALIFYING_TYPES = {"endorsement", "visit", "macro_bullish", "catalyst", "stock_purchase"}
+
 
 def is_strong_endorsement(e: Event) -> bool:
     """Whether an endorsement's speech act historically moves the stock — a

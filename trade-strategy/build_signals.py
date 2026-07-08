@@ -14,17 +14,17 @@ Usage: .venv/bin/python build_signals.py
 import csv
 import os
 
-from signals import determine_level, event_instant, load_events, replay_ticker
+from signals import (
+    QUALIFYING_TYPES,
+    determine_level,
+    event_instant,
+    load_events,
+    replay_ticker,
+)
 from signals import _parse_iso_ms as parse_iso_ms
 from universe import merge_events
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
-
-# Spec §3: the boost layer fires on each qualifying EVENT (repeat events
-# reset/stack the decay clock), not only on alertable new/upgrade moments.
-# Qualifying = news-type events and purchase disclosures — never sells — on a
-# ticker whose signal level is >= 1 once the event lands.
-QUALIFYING_TYPES = {"endorsement", "visit", "macro_bullish", "catalyst", "stock_purchase"}
 
 
 def boost_events(ticker, events):

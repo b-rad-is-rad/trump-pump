@@ -10,9 +10,8 @@ the automated tickets match what the CLI would have produced.
 import os
 from datetime import date, datetime, timezone
 
-from build_signals import boost_events as build_boost_events
 from events_source import fetch_events
-from signals import Event, SignalMoment, load_events
+from signals import Event, load_events
 from strategy import LIVE_CONFIG, boost_factor, end_of_day_ms, normalize_with_cap
 from universe import (
     excluded_tickers,
@@ -43,7 +42,7 @@ def _annual() -> dict[str, list[Event]]:
 
 
 def compute_targets(as_of: date | None = None):
-    """Return (weights, detail, boost_moments). detail[ticker] = (base, boost)."""
+    """Return (weights, detail). detail[ticker] = (base, boost)."""
     as_of = as_of or date.today()
     raw_events = fetch_events()
     boost_src = merge_events(raw_events, _seed_events())
@@ -54,17 +53,12 @@ def compute_targets(as_of: date | None = None):
         uni_events, end_of_day_ms(as_of), tiered=CFG.tiered,
         max_held=CFG.max_held, excluded=excluded, recent_buy_entry=CFG.recent_buy_entry,
     )
-    moments = [
-        SignalMoment(ticker=t, emitted_at=instant, level=lvl, kind="event")
-        for tk, events in boost_src.items()
-        for instant, t, lvl in build_boost_events(tk, events)
-    ]
     raw, detail = {}, {}
     for t, score in scores.items():
-        bf = boost_factor(t, moments, as_of, CFG, [])
+        bf = boost_factor(t, boost_src.get(t, []), as_of, CFG, [])
         raw[t] = score * bf
         detail[t] = (score, bf)
-    return normalize_with_cap(raw, CFG.max_weight), detail, moments
+    return normalize_with_cap(raw, CFG.max_weight), detail
 
 
 def band_sweep(weights, positions, closes, equity):
