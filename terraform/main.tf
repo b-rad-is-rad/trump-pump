@@ -758,12 +758,12 @@ resource "aws_cloudwatch_log_group" "daily_sweep" {
   retention_in_days = 14
 }
 
-# Weekdays ~21:05 UTC (after the 21:00 US close, before the outcome tracker).
+# Weekdays 13:25 UTC = 7:25am Mountain (MDT), just before the 9:30 ET / 7:30 MDT open.
 resource "aws_cloudwatch_event_rule" "daily_sweep_schedule" {
   count               = var.enable_portfolio_automation ? 1 : 0
   name                = "trump-pump-daily-sweep-schedule"
-  description         = "Nightly portfolio band sweep + order ticket"
-  schedule_expression = "cron(5 21 ? * MON-FRI *)"
+  description         = "Pre-open portfolio band sweep + order ticket"
+  schedule_expression = "cron(25 13 ? * MON-FRI *)"
 }
 
 resource "aws_cloudwatch_event_target" "daily_sweep" {
