@@ -181,9 +181,9 @@ resource "aws_lambda_function" "scanner" {
 
   environment {
     variables = {
-      EVENTS_TABLE      = aws_dynamodb_table.events.name
-      SIGNAL_QUEUE_URL  = aws_sqs_queue.signal_gen.url
-      NODE_OPTIONS      = "--no-deprecation"
+      EVENTS_TABLE     = aws_dynamodb_table.events.name
+      SIGNAL_QUEUE_URL = aws_sqs_queue.signal_gen.url
+      NODE_OPTIONS     = "--no-deprecation"
     }
   }
 }
@@ -208,9 +208,9 @@ resource "aws_lambda_function" "filing_processor" {
 
   environment {
     variables = {
-      EVENTS_TABLE      = aws_dynamodb_table.events.name
-      SIGNAL_QUEUE_URL  = aws_sqs_queue.signal_gen.url
-      NODE_OPTIONS      = "--no-deprecation"
+      EVENTS_TABLE     = aws_dynamodb_table.events.name
+      SIGNAL_QUEUE_URL = aws_sqs_queue.signal_gen.url
+      NODE_OPTIONS     = "--no-deprecation"
     }
   }
 }
@@ -274,7 +274,7 @@ data "aws_iam_policy_document" "news_scanner_permissions" {
     resources = ["arn:aws:kms:${var.aws_region}:615292856538:key/38d7c857-bb46-43cd-a15d-23710ab61176"]
   }
 
-  # DynamoDB - read/write events + scan for tracked tickers
+  # DynamoDB - read/write events + scan for the daily decay sweep
   statement {
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Scan"]
     resources = [aws_dynamodb_table.events.arn]
@@ -298,7 +298,7 @@ resource "aws_lambda_function" "news_scanner" {
   role          = aws_iam_role.news_scanner.arn
   handler       = "handler.handler"
   runtime       = "nodejs22.x"
-  timeout       = 60
+  timeout       = 180
   memory_size   = 256
 
   filename         = "${path.module}/news-scanner.zip"
@@ -306,9 +306,9 @@ resource "aws_lambda_function" "news_scanner" {
 
   environment {
     variables = {
-      TABLE_NAME        = aws_dynamodb_table.events.name
-      SIGNAL_QUEUE_URL  = aws_sqs_queue.signal_gen.url
-      NODE_OPTIONS      = "--no-deprecation"
+      TABLE_NAME       = aws_dynamodb_table.events.name
+      SIGNAL_QUEUE_URL = aws_sqs_queue.signal_gen.url
+      NODE_OPTIONS     = "--no-deprecation"
     }
   }
 }
@@ -316,6 +316,14 @@ resource "aws_lambda_function" "news_scanner" {
 resource "aws_cloudwatch_log_group" "news_scanner" {
   name              = "/aws/lambda/${aws_lambda_function.news_scanner.function_name}"
   retention_in_days = 7
+}
+
+# Don't auto-retry failed async invocations. A timeout used to fire 2 extra
+# retries, each re-running the full (expensive) scan — so a single slow run cost
+# 3x. The scheduled 5-minute cadence already provides the retry.
+resource "aws_lambda_function_event_invoke_config" "news_scanner" {
+  function_name          = aws_lambda_function.news_scanner.function_name
+  maximum_retry_attempts = 0
 }
 
 # --- Events DynamoDB Table ---
@@ -508,7 +516,7 @@ data "aws_iam_policy_document" "signal_emitter_permissions" {
 
   # DynamoDB - query events via GSI
   statement {
-    actions   = ["dynamodb:GetItem", "dynamodb:Query"]
+    actions = ["dynamodb:GetItem", "dynamodb:Query"]
     resources = [
       aws_dynamodb_table.events.arn,
       "${aws_dynamodb_table.events.arn}/index/*",
@@ -548,11 +556,11 @@ resource "aws_lambda_function" "signal_emitter" {
 
   environment {
     variables = {
-      EVENTS_TABLE       = aws_dynamodb_table.events.name
-      EVENTS_DATE_INDEX  = "ticker-event-date-index"
-      TEST_MODE          = var.signal_emitter_test_mode
-      TRADE_QUEUE_URL    = aws_sqs_queue.trade_gen.url
-      NODE_OPTIONS       = "--no-deprecation"
+      EVENTS_TABLE      = aws_dynamodb_table.events.name
+      EVENTS_DATE_INDEX = "ticker-event-date-index"
+      TEST_MODE         = var.signal_emitter_test_mode
+      TRADE_QUEUE_URL   = aws_sqs_queue.trade_gen.url
+      NODE_OPTIONS      = "--no-deprecation"
     }
   }
 }
