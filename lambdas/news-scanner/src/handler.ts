@@ -1,5 +1,6 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, ScanCommand } from "@aws-sdk/lib-dynamodb";
+import { neon } from "@neondatabase/serverless";
 import { getSSMParam, putSSMParam } from "../../shared/ssm";
 import { initAnthropic } from "../../shared/anthropic";
 import { eventExists, writeEvent } from "../../shared/events";
@@ -230,45 +231,44 @@ interface TrackedTicker {
 }
 
 async function getTrackedTickers(): Promise<TrackedTicker[]> {
-  const sixMonthsAgo = new Date();
-  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-  const sinceDate = sixMonthsAgo.toISOString().split("T")[0];
+  // Watch for catalysts only on tickers that are "in play": those at a live
+  // signal level of L2+ (endorsement/visit/convergence — this follows the
+  // emitter's decay window, so tickers drop off the watch list automatically
+  // as their signals age out), plus Trump's 20 largest net-buyer positions
+  // (his biggest bets, where federal action is most likely to matter — a
+  // catalyst here can push an otherwise filing-only L1 name up to L2).
+  //
+  // Deliberately NOT every ticker in the events table: the 278-T filings alone
+  // cover ~300 disclosed holdings, and watching all of them makes the keyword
+  // pre-filter match nearly every article and blows up the per-run Haiku spend.
+  const databaseUrl = await getSSMParam(`${SSM_PREFIX}/neon-database-url`, true);
+  if (!databaseUrl) {
+    console.error("neon-database-url not found in SSM; skipping catalyst pass");
+    return [];
+  }
 
-  const tickerNames = new Map<string, Set<string>>(); // ticker → set of names
-  let lastKey: Record<string, unknown> | undefined;
+  // The top-20-by-net select is wrapped in a subquery so its ORDER BY/LIMIT
+  // stay scoped to that arm. A bare `... UNION ... ORDER BY net_position` would
+  // bind the ORDER BY to the whole union, whose output columns are only
+  // (ticker, company_name) — Postgres then errors that net_position "does not
+  // exist".
+  const sql = neon(databaseUrl);
+  const rows = (await sql`
+    SELECT ticker, company_name FROM signals WHERE level >= 2
+    UNION
+    SELECT ticker, company_name FROM (
+      SELECT ticker, company_name, net_position FROM signals
+        WHERE net_position > 0 ORDER BY net_position DESC LIMIT 20
+    ) AS top_holdings
+  `) as { ticker: string; company_name: string | null }[];
 
-  do {
-    const result = await ddb.send(
-      new ScanCommand({
-        TableName: TABLE_NAME,
-        ProjectionExpression: "ticker, event_date, event_details",
-        ExclusiveStartKey: lastKey,
-      })
-    );
-
-    for (const item of result.Items ?? []) {
-      if (item.event_date < sinceDate || item.ticker === "_META") continue;
-      const ticker = item.ticker as string;
-      if (!tickerNames.has(ticker)) tickerNames.set(ticker, new Set());
-      const details = item.event_details as Record<string, unknown> | undefined;
-      if (details?.company_name) {
-        tickerNames.get(ticker)!.add(String(details.company_name));
-      }
-      if (details?.description) {
-        tickerNames.get(ticker)!.add(String(details.description));
-      }
-    }
-
-    lastKey = result.LastEvaluatedKey;
-  } while (lastKey);
-
-  return Array.from(tickerNames.entries()).map(([ticker, names]) => {
-    // Build keyword list: ticker symbol + all known names
+  return rows.map(({ ticker, company_name }) => {
+    // Build keyword list: ticker symbol + company name (+ its first word, e.g.
+    // "Dell Technologies" → "dell") so the pre-filter can match articles.
     const keywords = [ticker.toLowerCase()];
-    for (const name of names) {
-      keywords.push(name.toLowerCase());
-      // Also add shortened versions (e.g., "Dell Technologies" → "Dell")
-      const firstWord = name.split(/\s+/)[0];
+    if (company_name) {
+      keywords.push(company_name.toLowerCase());
+      const firstWord = company_name.split(/\s+/)[0];
       if (firstWord.length >= 4) keywords.push(firstWord.toLowerCase());
     }
     return { ticker, keywords: [...new Set(keywords)] };
@@ -457,6 +457,16 @@ export async function handler(): Promise<void> {
 
     console.log(`${feed.name}: ${newArticles.length} new article(s)`);
 
+    // Checkpoint the newest GUID BEFORE running the (expensive) AI analysis.
+    // The feed is newest-first and only grows at the top, so "seen up to
+    // articles[0]" is the correct high-water mark. Advancing it up front means
+    // a mid-analysis timeout can't leave the pointer stale and cause the same
+    // articles to be re-analyzed on every subsequent run (a Haiku-cost spiral).
+    // Trade-off: a rare timeout skips analysis of this batch's unprocessed
+    // articles rather than reprocessing them forever — the right call for a
+    // best-effort news signal.
+    await putSSMParam(lastSeenKey, articles[0].guid);
+
     // Pre-filter for Trump keywords
     const filtered = newArticles.filter(passesTrumpFilter);
     totalFiltered += filtered.length;
@@ -581,8 +591,6 @@ export async function handler(): Promise<void> {
       }
     }
 
-    // Update last seen to the newest article in this feed
-    await putSSMParam(lastSeenKey, articles[0].guid);
   }
 
   await runDailyDecaySweep();

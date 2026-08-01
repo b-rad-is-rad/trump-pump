@@ -11,3 +11,4 @@ terraform/*.zip
 __pycache__/
 *.pyc
 .venv/
+.vercel
