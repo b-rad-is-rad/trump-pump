@@ -51,7 +51,7 @@ export const signalSnapshots = pgTable(
     ticker: varchar("ticker", { length: 10 }).notNull(),
     level: integer("level").notNull(),
     trigger: varchar("trigger", { length: 50 }).notNull(),
-    kind: varchar("kind", { length: 10 }).notNull(), // 'new' | 'upgrade'
+    kind: varchar("kind", { length: 10 }).notNull(), // 'new' | 'upgrade' | 'event'
     reconstructed: boolean("reconstructed").notNull().default(false),
     emittedAt: timestamp("emitted_at", { withTimezone: true }).notNull(),
     sourceEventKeys: text("source_event_keys"), // JSON array of DynamoDB keys
