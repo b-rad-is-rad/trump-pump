@@ -329,6 +329,32 @@ function isStrongEndorsement(e: EventRecord): boolean {
   return true;
 }
 
+// `signals.source_event_keys` is a JSON array stored in a text column. Returns
+// null when the value is absent or unparseable, which callers must treat as
+// "unknown" rather than "empty" — an empty set would make every current key
+// look brand new and alert on the entire universe at once.
+function parseEventKeys(raw: unknown): Set<string> | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return new Set(parsed.filter((k): k is string => typeof k === "string"));
+  } catch {
+    return null;
+  }
+}
+
+// Event types whose arrival is newsworthy on its own: a fresh Trump action
+// aimed at this specific ticker. Excludes macro_bullish (market-wide, lands
+// almost daily on SPY) and filing trades (disclosed in bulk, and already
+// covered by the consolidated disclosure email from the filing-processor).
+const ALERTABLE_NEW_EVENT_TYPES = new Set(["endorsement", "visit", "catalyst"]);
+
+// Source event keys are `TICKER#event_type#date[#amount]`.
+function isAlertableNewEvent(key: string): boolean {
+  return ALERTABLE_NEW_EVENT_TYPES.has(key.split("#")[1] ?? "");
+}
+
 function computeLevel(f: LevelFlags): number {
   let level = 0;
 
@@ -483,16 +509,18 @@ async function upsertSignal(
   databaseUrl: string,
   ticker: string,
   signal: SignalResult
-): Promise<{ isNew: boolean; upgraded: boolean }> {
+): Promise<{ isNew: boolean; upgraded: boolean; newEventKeys: string[] }> {
   const sql = neon(databaseUrl);
 
   const sourceEventKeysJson = JSON.stringify(signal.sourceEventKeys);
   const sourceEventsJson = JSON.stringify(signal.sourceEvents);
 
-  // Capture the previous level before the upsert overwrites it, so we can
-  // detect upgrades. null means the ticker has no existing signal row.
-  const prevRows = await sql`SELECT level FROM signals WHERE ticker = ${ticker}`;
+  // Capture the previous level and event keys before the upsert overwrites
+  // them, so we can detect upgrades and freshly-arrived events. A null level
+  // means the ticker has no existing signal row.
+  const prevRows = await sql`SELECT level, source_event_keys FROM signals WHERE ticker = ${ticker}`;
   const prevLevel: number | null = prevRows[0]?.level ?? null;
+  const prevKeys = parseEventKeys(prevRows[0]?.source_event_keys);
 
   // True upsert: INSERT on new ticker, UPDATE on conflict
   const result = await sql`
@@ -533,12 +561,21 @@ async function upsertSignal(
   // An update counts as an upgrade when the level increased over the previous row.
   const upgraded = !isNew && prevLevel != null && signal.level > prevLevel;
 
-  return { isNew, upgraded };
+  // Keys present now that weren't on the stored row. Skipped when the ticker is
+  // brand new (isNew already alerts) or when the previous keys are unreadable —
+  // see parseEventKeys: unknown must never be treated as "everything is new".
+  const newEventKeys =
+    isNew || prevKeys === null
+      ? []
+      : signal.sourceEventKeys.filter((k) => !prevKeys.has(k));
+
+  return { isNew, upgraded, newEventKeys };
 }
 
 // --- Outcome Ledger ---
 
-// Immutable snapshot of the signal at each alertable moment (new or upgraded).
+// Immutable snapshot of the signal at each alertable moment (a new ticker, a
+// level upgrade, or a freshly-arrived ticker-specific event).
 // The nightly outcome-tracker fills in forward prices so signal classes can be
 // graded against what a subscriber acting on the alert could have captured.
 // Entry prices are best-effort here; the tracker backfills any it finds null.
@@ -547,7 +584,7 @@ async function recordSnapshot(
   databaseUrl: string,
   ticker: string,
   signal: SignalResult,
-  kind: "new" | "upgrade"
+  kind: "new" | "upgrade" | "event"
 ): Promise<void> {
   try {
     const [entryPrice, spyEntryPrice] = await Promise.all([
@@ -759,14 +796,27 @@ async function evaluateSignal(
     return;
   }
 
-  const { isNew, upgraded } = await upsertSignal(databaseUrl, ticker, signal);
+  const { isNew, upgraded, newEventKeys } = await upsertSignal(databaseUrl, ticker, signal);
 
-  console.log(`${ticker}: ${isNew ? "new" : upgraded ? "upgraded" : "updated"} signal L${signal.level} (${events.length} events)`);
+  // A fresh ticker-specific event is alertable even when the level doesn't move.
+  // This is the common case now that the ticker universe is fully seeded: a new
+  // endorsement on an existing L1 ticker recomputes to L1, so neither isNew nor
+  // upgraded fires and the alert would otherwise be dropped silently.
+  const freshEvents = newEventKeys.filter(isAlertableNewEvent);
+  const hasFreshEvent = freshEvents.length > 0;
 
-  // Only notify for new or upgraded signals
-  if (isNew || upgraded) {
-    await recordSnapshot(databaseUrl, ticker, signal, isNew ? "new" : "upgrade");
-    if (signal.level >= 2) {
+  const state = isNew ? "new" : upgraded ? "upgraded" : hasFreshEvent ? "new-event" : "updated";
+  console.log(`${ticker}: ${state} signal L${signal.level} (${events.length} events)`);
+  if (hasFreshEvent) {
+    console.log(`${ticker}: fresh event(s): ${freshEvents.join(", ")}`);
+  }
+
+  if (isNew || upgraded || hasFreshEvent) {
+    const kind = isNew ? "new" : upgraded ? "upgrade" : "event";
+    await recordSnapshot(databaseUrl, ticker, signal, kind);
+    // The L2 floor exists to keep low-signal level churn off the push channel.
+    // A fresh event is newsworthy at any level, so it bypasses that floor.
+    if (signal.level >= 2 || hasFreshEvent) {
       await sendPushoverAlert(ticker, signal, testMode);
     }
     // Filing-triggered signals are covered by the consolidated disclosure
@@ -777,7 +827,11 @@ async function evaluateSignal(
     // Phase-2 trade automation: accelerate an intraday entry for L2+ signals
     // driven by news (not filings — suppressEmail marks those, and they route
     // through the nightly daily sweep). Never in test mode.
-    if (signal.level >= 2 && !suppressEmail && !testMode) {
+    //
+    // Deliberately still gated on new/upgrade only: a fresh event that does not
+    // move the level must not open a position. Level remains the sole trade
+    // trigger, so this change stays notification-only.
+    if (signal.level >= 2 && !suppressEmail && !testMode && (isNew || upgraded)) {
       await forwardToTradeQueue(ticker, signal);
     }
   }
